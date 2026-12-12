@@ -1,0 +1,62 @@
+[workspace]
+members = ["crates/*", "examples/*"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/barisgit/labelkit"
+
+[workspace.dependencies]
+labelkit = { path = "crates/labelkit", version = "0.1.0" }
+labelkit-usb = { path = "crates/labelkit-usb", version = "0.1.0" }
+labelkit-render = { path = "crates/labelkit-render", version = "0.1.0" }
+labelkit-jobs = { path = "crates/labelkit-jobs", version = "0.1.0" }
+labelkit-ops = { path = "crates/labelkit-ops", version = "0.1.0" }
+assert_cmd = "2"
+clap = { version = "4", features = ["derive"] }
+cssparser = "0.38"
+napi = { version = "3", default-features = false, features = ["napi8", "serde-json"] }
+napi-build = "2"
+napi-derive = "3"
+nusb = "0.2"
+png = "0.18"
+pyo3 = { version = "0.30", features = ["extension-module"] }
+pythonize = "0.30"
+qrcode = { version = "0.15", default-features = false }
+resvg = { version = "0.51", default-features = false, features = ["text", "fontdb"] }
+roxmltree = "0.21"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = { version = "0.11", default-features = false }
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+cognitive_complexity = "warn"
+too_many_lines = "warn"
+allow_attributes_without_reason = "warn"
+allow_attributes = "warn"
+module_name_repetitions = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+# Curated allows: documented once here instead of scattered per item.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+
+[profile.release]
+lto = "thin"

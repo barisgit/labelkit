@@ -1,0 +1,12 @@
+/target
+/.reference/
+/.worktrees/
+.DS_Store
+node_modules/
+/crates/labelkit-node/*.node
+/crates/labelkit-node/index.js
+/crates/labelkit-node/index.d.ts
+/crates/labelkit-python/.venv/
+__pycache__/
+*.so
+reference.local.json

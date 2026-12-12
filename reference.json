@@ -1,0 +1,37 @@
+{
+	"paxia-label-printer": {
+		"type": "dir",
+		"path": "~/.agents/skills/paxia-label-printer/scripts",
+		"note": "Python PT-P700 helper: behavioral spec (canvas, SVG policy, receipts, USB timing) and source of the golden sessions (`just golden`). Personal path; not public."
+	},
+	"brother-raster-reference": {
+		"type": "git",
+		"url": "https://github.com/philpem/printer-driver-ptouch",
+		"note": "Holds Brother's 'Raster Command Reference PT-E550W/P750W/P710BT' PDF under Examples/: status frame layout, error bits, commands. Read the PDF for protocol facts; the driver code is GPL, do not copy."
+	},
+	"ptouch-print": {
+		"type": "git",
+		"url": "https://git.familie-radermacher.ch/linux/ptouch-print.git",
+		"note": "GPL C driver: model table (USB ids, flags), PT-P700 quirks, tape pin counts. Facts only; never copy code."
+	},
+	"ptouch-rs": {
+		"type": "git",
+		"url": "https://github.com/vowstar/ptouch-rs",
+		"note": "GPL-3.0 Rust driver: status parsing and model ids. Facts only; never copy code."
+	},
+	"rust-ptouch": {
+		"type": "git",
+		"url": "https://github.com/ryankurte/rust-ptouch",
+		"note": "MPL-2.0 Rust driver: status parsing, model ids, media table."
+	},
+	"kiq": {
+		"type": "dir",
+		"path": "../kiq",
+		"note": "Rust workspace DX this repo follows: workspace lints, clippy.toml thresholds, quality gate, justfile, hooks, CI; resvg use."
+	},
+	"rust-js-bindings": {
+		"type": "dir",
+		"path": "yocto-builder:~/code/rust-js-bindings",
+		"note": "napi-rs and PyO3 crate layout over one pure-Rust core, with smoke tests."
+	}
+}

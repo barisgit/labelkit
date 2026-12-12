@@ -1,0 +1,8 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true
+doc-valid-idents = ["PyO3", "SQLite", "PackBits", "P-touch", "..", "napi-rs"]
+too-many-lines-threshold = 80
+cognitive-complexity-threshold = 15
