@@ -1,0 +1,20 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "labelkit"
+version = "0.1.0"
+description = "Label printers as a library: exact rasters, print-once receipts, history."
+license = "MIT OR Apache-2.0"
+requires-python = ">=3.10"
+
+[tool.maturin]
+module-name = "labelkit._labelkit"
+python-source = "python"
+
+[dependency-groups]
+dev = ["maturin>=1.9,<2", "pytest>=8"]
+
+[tool.uv]
+package = false

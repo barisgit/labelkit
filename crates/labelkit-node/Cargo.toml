@@ -1,0 +1,40 @@
+[package]
+name = "labelkit-node"
+description = "Node.js bindings for labelkit (napi-rs): a thin wrapper over labelkit-ops."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+labelkit-ops.workspace = true
+napi.workspace = true
+napi-derive.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+napi-build.workspace = true
+
+# FFI glue: the workspace lints minus `unsafe_code = "forbid"`, which napi's generated code trips.
+[lints.rust]
+missing_docs = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+allow_attributes_without_reason = "warn"
+allow_attributes = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+dbg_macro = "warn"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+# napi-rs converts JS arguments into owned Rust values; exported functions cannot borrow them.
+needless_pass_by_value = "allow"
