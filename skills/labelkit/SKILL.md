@@ -1,0 +1,34 @@
+---
+name: labelkit
+description: Design, preview, print, and reprint labels on supported label printers (Brother PT-P700) with the labelkit CLI or its Rust, Node, and Python libraries. Use for label artwork on an exact canvas, text/QR labels, print-once job ids and retries, and finding or reprinting past labels.
+---
+# labelkit
+
+Run `labelkit --help` and `labelkit <command> --help` for the current contract. Put `--json` (one envelope `{ok, data | error{code, message, hint}}`) and `--serial S` before the command. Every error carries a `hint`: follow it.
+
+## Design a label
+
+1. `labelkit canvas --tape 12 --length-mm 40` gives the exact `view_box` (one unit = one printer dot, height = head pins) and the `printable` band. `labelkit models` lists tapes.
+2. Write ordinary SVG on that root `viewBox`. Keep all ink inside the band; ink outside it is an error. The SVG must be self-contained: no external hrefs, data URLs, CSS imports, scripts, or entities.
+3. `labelkit render label.svg --tape 12 --font FONT.ttf` (repeat `--font`; the first is the default family). Only fonts you pass load; `<text>` needs at least one. `-` reads SVG from stdin.
+4. Shortcut for plain text: `labelkit text $'Line 1\nLine 2' --tape 12 [--qr PAYLOAD]` (auto-fit, bundled Roboto Mono unless `--font`).
+5. Open `data.preview` (a 1-bit PNG) as an image and check glyphs, clipping, and QR quiet zones before printing. Show the full preview to the user when appearance matters.
+
+For QR in your own SVG, use a real encoder, integer module size of at least 3 dots on whole-dot coordinates, and a 4-module quiet zone inside the band. Decode the final PNG in software; a physical scan is still the real check.
+
+Several labels: one SVG strip printed as one job wastes less tape than one job per label.
+
+## Print
+
+- Printing consumes tape: only print when the user's request covers it. A preview request is not a print request.
+- `labelkit print preview.png --job-id ID --dry-run` validates offline. `labelkit print preview.png --job-id ID` prints the exact pixels, never resized.
+- Choose the job id once per print intent and reuse it on every retry. A completed id returns `no_op: true` without printing. An uncertain id (`job_uncertain`, exit 5) blocks retries: check `labelkit job ID` and ask the user whether the label came out. Never pick a new id to get around it.
+- `labelkit status` shows the loaded tape and errors. A tape mismatch is refused; ask the user to change tape rather than re-rendering for the wrong tape.
+
+## History
+
+`labelkit history [TEXT] [--since YYYY-MM-DD] [--until YYYY-MM-DD]` searches past prints (text, QR payload, job id). `labelkit reprint SOURCE-ID --job-id NEW-ID` prints the archived pixels again as a new intent; add `--dry-run` to check first. `--no-history` on `print` keeps a label out of history. History and receipts live in `$XDG_STATE_HOME/labelkit/`; do not edit or delete them.
+
+## Libraries
+
+Rust programs depend on `labelkit-ops`. Node and Python bindings expose the same calls (`text`, `renderSvg`/`render_svg`, `print`/`print_label`, `reprint`, `history`, ...) and raise errors with the same `code`.
