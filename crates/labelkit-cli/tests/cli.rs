@@ -1,0 +1,262 @@
+//! The CLI contract: JSON envelopes, exit codes, and the offline journeys.
+//!
+//! No test here can reach a printer: prints are dry runs or replays of completed receipts,
+//! which return before any device is opened.
+#![expect(clippy::unwrap_used, reason = "test fixtures fail loudly")]
+
+use std::path::{Path, PathBuf};
+
+use assert_cmd::Command;
+use labelkit::{Device, Label, Model, Result, Status, models};
+use labelkit_jobs::{Archive, JobId, Journal, PrintRequest};
+use labelkit_render::Preview;
+use serde_json::Value;
+
+struct Env {
+    _dir: tempfile::TempDir,
+    /// Canonical, because the CLI reports canonical preview paths (`/private/var` on macOS).
+    root: PathBuf,
+}
+
+impl Env {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        Self { _dir: dir, root }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.root.join(name)
+    }
+
+    fn state(&self) -> PathBuf {
+        self.path("state/labelkit")
+    }
+
+    /// Run `labelkit --json ARGS`; return the exit code and the envelope.
+    fn run(&self, args: &[&str]) -> (i32, Value) {
+        let output = Command::cargo_bin("labelkit")
+            .unwrap()
+            .env("XDG_STATE_HOME", self.path("state"))
+            .env("XDG_CACHE_HOME", self.path("cache"))
+            .arg("--json")
+            .args(args)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let lines: Vec<_> = stdout.lines().collect();
+        assert_eq!(lines.len(), 1, "exactly one envelope line: {stdout}");
+        (
+            output.status.code().unwrap(),
+            serde_json::from_str(lines[0]).unwrap(),
+        )
+    }
+
+    fn ok(&self, args: &[&str]) -> Value {
+        let (code, envelope) = self.run(args);
+        assert_eq!(code, 0, "{envelope}");
+        assert_eq!(envelope["ok"], true);
+        envelope["data"].clone()
+    }
+
+    fn fails(&self, args: &[&str], code: i32, error: &str) {
+        let (actual, envelope) = self.run(args);
+        assert_eq!(
+            (actual, envelope["error"]["code"].as_str()),
+            (code, Some(error)),
+            "{envelope}"
+        );
+        assert_eq!(envelope["ok"], false);
+        assert!(envelope["error"]["hint"].is_string());
+    }
+}
+
+fn font() -> String {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../labelkit-render/fonts/RobotoMono.ttf");
+    root.to_str().unwrap().to_owned()
+}
+
+/// A device that reports 12 mm tape and completes every print.
+struct Bench;
+
+impl Device for Bench {
+    fn model(&self) -> &'static Model {
+        models::default_model()
+    }
+    fn serial(&self) -> &'static str {
+        "BENCH"
+    }
+    fn status(&mut self) -> Result<Status> {
+        let mut frame = vec![0; 32];
+        frame[..4].copy_from_slice(&[0x80, 0x20, 0x42, 0x30]);
+        frame[10] = 12;
+        self.model().driver().decode_status(self.model(), &frame)
+    }
+    fn print(&mut self, _label: &Label) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// Print a preview PNG through the library onto the bench device, as an earlier session would.
+fn print_on_bench(env: &Env, png: &Path, job_id: &str) {
+    let bytes = std::fs::read(png).unwrap();
+    let preview = Preview::from_png(&bytes, None).unwrap();
+    let journal = Journal::open(env.state()).unwrap();
+    let job_id = JobId::new(job_id).unwrap();
+    let source = &preview.source;
+    let request = PrintRequest {
+        job_id: &job_id,
+        label: &preview.label,
+        serial: None,
+        archive: Some(Archive {
+            png: &bytes,
+            text: &source.text,
+            qr: source.qr.as_deref(),
+            svg: source.svg.as_deref(),
+            fonts: &source.fonts,
+        }),
+        reprint_of: None,
+    };
+    journal.print_once(request, || Ok(Bench)).unwrap();
+}
+
+#[test]
+fn offline_queries_return_envelopes() {
+    let env = Env::new();
+    let models = env.ok(&["models"]);
+    assert_eq!(models[0]["id"], "pt-p700");
+    let canvas = env.ok(&["canvas", "--tape", "12", "--length-mm", "50"]);
+    assert_eq!(canvas["view_box"], "0 0 354 128");
+    assert_eq!(canvas["printable"]["top"], 26);
+    assert!(!env.state().exists(), "offline commands never touch state");
+}
+
+#[test]
+fn errors_map_to_registry_codes_and_exit_codes() {
+    let env = Env::new();
+    env.fails(&["print"], 2, "usage");
+    env.fails(
+        &["canvas", "--tape", "13", "--length-mm", "5"],
+        3,
+        "unknown_media",
+    );
+    env.fails(
+        &["canvas", "--tape", "12", "--length-mm", "5", "--model", "x"],
+        3,
+        "unknown_model",
+    );
+    env.fails(&["job", "never"], 3, "job_not_found");
+    env.fails(&["job", "bad id"], 3, "invalid_job_id");
+}
+
+#[test]
+fn journey_1_svg_canvas_render_dry_run_and_receipt() {
+    let env = Env::new();
+    let canvas = env.ok(&["canvas", "--tape", "12", "--length-mm", "30"]);
+    let width = canvas["pixels"][0].as_u64().unwrap();
+    let svg = env.path("label.svg");
+    std::fs::write(
+        &svg,
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 128">
+<rect x="4" y="30" width="{}" height="68" rx="6" fill="none" stroke="#000" stroke-width="3"/>
+<text x="14" y="76" font-size="28">RACK 4</text></svg>"##,
+            width - 8
+        ),
+    )
+    .unwrap();
+    let svg = svg.to_str().unwrap();
+    env.fails(&["render", svg, "--tape", "12"], 3, "font_required");
+    let png = env.path("label.png");
+    let png = png.to_str().unwrap();
+    let rendered = env.ok(&[
+        "render",
+        svg,
+        "--tape",
+        "12",
+        "--font",
+        &font(),
+        "--output",
+        png,
+    ]);
+    assert_eq!(rendered["preview"], png);
+    assert_eq!(rendered["fonts"][0]["family"], "Roboto Mono");
+    env.fails(
+        &[
+            "render",
+            svg,
+            "--tape",
+            "12",
+            "--font",
+            &font(),
+            "--output",
+            png,
+        ],
+        3,
+        "output_exists",
+    );
+    let dry = env.ok(&["print", png, "--job-id", "rack-4", "--dry-run"]);
+    assert_eq!(
+        (dry["dry_run"].clone(), dry["digest"].clone()),
+        (Value::Bool(true), rendered["digest"].clone())
+    );
+    print_on_bench(&env, Path::new(png), "rack-4");
+    let receipt = env.ok(&["job", "rack-4"]);
+    assert_eq!(receipt["state"], "completed");
+    // Retrying the same intent prints nothing and never opens USB.
+    let retry = env.ok(&["print", png, "--job-id", "rack-4"]);
+    assert_eq!(retry["no_op"], true);
+}
+
+#[test]
+fn journey_2_text_shortcut_previews_and_validates() {
+    let env = Env::new();
+    let data = env.ok(&["text", "Xanthan Gum", "--tape", "12"]);
+    let preview = data["preview"].as_str().unwrap();
+    assert!(preview.starts_with(env.path("cache/labelkit/previews").to_str().unwrap()));
+    assert_eq!(data["pixels"][1], 128);
+    let dry = env.ok(&["print", preview, "--job-id", "xanthan-1", "--dry-run"]);
+    assert_eq!(dry["media"], "12");
+    assert!(!env.state().exists(), "dry runs write no receipts");
+}
+
+#[test]
+fn journey_3_history_finds_and_reprints_exactly() {
+    let env = Env::new();
+    let png = env.path("citric.png");
+    env.ok(&[
+        "text",
+        "Citric Acid",
+        "--tape",
+        "12",
+        "--output",
+        png.to_str().unwrap(),
+    ]);
+    print_on_bench(&env, &png, "citric-1");
+    let other = env.path("salt.png");
+    env.ok(&[
+        "text",
+        "Salt",
+        "--tape",
+        "12",
+        "--output",
+        other.to_str().unwrap(),
+    ]);
+    print_on_bench(&env, &other, "salt-1");
+    let found = env.ok(&["history", "citric"]);
+    let entries = found["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["job_id"], "citric-1");
+    assert_eq!(entries[0]["text"], "Citric Acid");
+    let original = env.ok(&["job", "citric-1"]);
+    let reprint = env.ok(&["reprint", "citric-1", "--job-id", "citric-2", "--dry-run"]);
+    assert_eq!(reprint["digest"], original["digest"]);
+    assert_eq!(reprint["reprint_of"], "citric-1");
+    env.fails(
+        &["reprint", "nope", "--job-id", "x", "--dry-run"],
+        3,
+        "job_not_found",
+    );
+    env.fails(&["history", "--since", "March"], 3, "invalid_date");
+}

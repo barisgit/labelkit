@@ -1,0 +1,17 @@
+[package]
+name = "labelkit-ops"
+description = "labelkit operations shared by the CLI and the bindings: print, reprint, status."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+labelkit.workspace = true
+labelkit-jobs.workspace = true
+labelkit-render.workspace = true
+labelkit-usb.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

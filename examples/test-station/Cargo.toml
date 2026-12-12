@@ -1,0 +1,16 @@
+[package]
+name = "test-station"
+description = "Journey 4: a factory test station that prints a serial + QR label after a pass."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+labelkit-ops.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
