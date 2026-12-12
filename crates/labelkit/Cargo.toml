@@ -1,0 +1,18 @@
+[package]
+name = "labelkit"
+description = "Label printer models, exact 1-bit rasters, and sans-IO printer protocols."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+png.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

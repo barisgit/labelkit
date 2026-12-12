@@ -1,0 +1,3 @@
+drain
+send 1b6953
+await_status

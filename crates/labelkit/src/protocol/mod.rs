@@ -1,0 +1,65 @@
+//! Sans-IO protocol drivers: sessions to execute and status frames to decode.
+
+pub mod brother;
+
+use core::time::Duration;
+
+use crate::{Label, Model, Result, Status};
+
+/// A protocol family's encoder and decoder. Implementations do no I/O.
+pub trait Driver: Send + Sync {
+    /// Length of one status frame in bytes.
+    fn frame_len(&self) -> usize;
+    /// The session that requests one fresh status reply.
+    fn status_session(&self, model: &Model) -> Session;
+    /// The session that prints one label and awaits its completion.
+    fn print_session(&self, label: &Label) -> Session;
+    /// Decode one status frame for `model`.
+    fn decode_status(&self, model: &'static Model, frame: &[u8]) -> Result<Status>;
+}
+
+/// An ordered script a runner executes against a transport.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Session {
+    /// Steps in order.
+    pub steps: Vec<Step>,
+}
+
+/// One step of a session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Write these bytes; a short write is an error, never retried.
+    Send(Vec<u8>),
+    /// Read and discard replies until none arrive for `quiet`, failing after `limit`.
+    Drain {
+        /// Required silence.
+        quiet: Duration,
+        /// Upper bound for the whole drain.
+        limit: Duration,
+    },
+    /// Read frames until a status reply arrives, failing after `limit`.
+    AwaitStatus {
+        /// Upper bound.
+        limit: Duration,
+    },
+    /// Read frames until the printer reports completion; an error frame fails the print.
+    AwaitCompletion {
+        /// Upper bound; exceeding it leaves the outcome unknown.
+        limit: Duration,
+    },
+}
+
+impl Session {
+    /// Every byte the session sends, concatenated in order.
+    pub fn wire(&self) -> Vec<u8> {
+        self.steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Send(bytes) => Some(bytes.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .copied()
+            .collect()
+    }
+}
