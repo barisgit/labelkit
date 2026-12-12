@@ -47,12 +47,12 @@ impl Preview {
 
     /// Load a preview PNG exactly as saved; pixels are never resized or dithered.
     ///
-    /// The model comes from `labelkit:model`, else the default model. `media` must agree
-    /// with `labelkit:media` when both are present, and one of them is required. Only
-    /// single-frame, opaque, 1-bit grayscale PNGs at head height are accepted; the header
-    /// is checked before any pixel data is decoded.
-    pub fn from_png(bytes: &[u8], media: Option<&str>) -> Result<Preview> {
-        png::decode(bytes, media)
+    /// `model` and `media` must agree with `labelkit:model` and `labelkit:media` when
+    /// both are present. Without either, the model is the default model, and media is
+    /// required. Only single-frame, opaque, 1-bit grayscale PNGs at head height are
+    /// accepted; the header is checked before any pixel data is decoded.
+    pub fn from_png(bytes: &[u8], model: Option<&str>, media: Option<&str>) -> Result<Preview> {
+        png::decode(bytes, model, media)
     }
 
     /// Write the preview PNG to a new file and return its absolute path.

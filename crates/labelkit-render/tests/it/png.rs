@@ -33,19 +33,26 @@ fn plain_png(
 }
 
 fn code(bytes: &[u8], media: Option<&str>) -> ErrorCode {
-    Preview::from_png(bytes, media).unwrap_err().code
+    Preview::from_png(bytes, None, media).unwrap_err().code
 }
 
 #[test]
 fn round_trip_preserves_digest_and_source() {
     let original = preview();
     let bytes = original.to_png();
-    let decoded = Preview::from_png(&bytes, None).unwrap();
+    let decoded = Preview::from_png(&bytes, None, None).unwrap();
     assert_eq!(decoded.label.digest(), original.label.digest());
     assert_eq!(decoded.source, original.source);
     assert_eq!(decoded.source.text, "Žé");
     assert!(decoded.source.svg.is_some());
-    assert_eq!(Preview::from_png(&bytes, Some("18")).unwrap(), original);
+    assert_eq!(
+        Preview::from_png(&bytes, None, Some("18")).unwrap(),
+        original
+    );
+    let same_model = Preview::from_png(&bytes, Some("pt-p700"), None).unwrap();
+    assert_eq!(same_model, original);
+    let conflict = Preview::from_png(&bytes, Some("other"), None).unwrap_err();
+    assert_eq!(conflict.code, ErrorCode::ModelConflict);
 
     let info = png::Decoder::new(std::io::Cursor::new(&bytes))
         .read_info()
@@ -66,7 +73,7 @@ fn media_comes_from_metadata_or_the_caller_never_both_differing() {
     let plain = plain_png(40, 128, |_| {});
     assert_eq!(code(&plain, None), ErrorCode::MediaRequired);
     assert_eq!(code(&plain, Some("13")), ErrorCode::UnknownMedia);
-    let label = Preview::from_png(&plain, Some("24")).unwrap();
+    let label = Preview::from_png(&plain, None, Some("24")).unwrap();
     assert_eq!(label.source, Source::default());
     assert_eq!(label.label.raster().ink_bounds().unwrap().right, 4);
 }
@@ -117,7 +124,7 @@ fn save_never_overwrites() {
     let saved = preview.save(Some(&path)).unwrap();
     assert!(saved.is_absolute());
     assert_eq!(
-        Preview::from_png(&std::fs::read(&saved).unwrap(), None).unwrap(),
+        Preview::from_png(&std::fs::read(&saved).unwrap(), None, None).unwrap(),
         preview
     );
 
@@ -132,7 +139,7 @@ fn save_never_overwrites() {
         ErrorCode::OutputExists
     );
     assert_eq!(
-        Preview::from_png(&std::fs::read(&path).unwrap(), None).unwrap(),
+        Preview::from_png(&std::fs::read(&path).unwrap(), None, None).unwrap(),
         preview
     );
 }

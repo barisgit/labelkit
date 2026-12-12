@@ -12,7 +12,7 @@ for path in $(git ls-files --cached --others --exclude-standard -- '*.rs'); do
         status=1
     fi
 done
-suppressed=$(git grep -nE '(allow|expect)\(.*clippy::(too_many_lines|cognitive_complexity)' -- '*.rs' || :)
+suppressed=$(git grep --untracked -nE 'clippy::(too_many_lines|cognitive_complexity)' -- '*.rs' || :)
 if [ -n "$suppressed" ]; then
     printf '%s\nSplit the function instead of suppressing the length or complexity limit.\n' "$suppressed"
     status=1

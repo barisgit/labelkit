@@ -82,6 +82,10 @@ impl Journal {
 
     pub(crate) fn connect(&self) -> Result<Connection> {
         let connection = Connection::open(self.dir.join("labelkit.sqlite3")).map_err(state)?;
+        // Reads (`job`, `history`) may overlap a print's commit; wait instead of failing.
+        connection
+            .busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(state)?;
         connection
             .execute_batch("PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")
             .map_err(state)?;

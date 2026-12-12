@@ -42,9 +42,14 @@ pub fn run(command: Command, serial: Option<&str>) -> Result<Value> {
             saved(&preview, &fonts, &output)
         }
         Command::Status => to_value(labelkit_ops::status(serial)?),
-        Command::Print { png, job, tape } => {
+        Command::Print {
+            png,
+            job,
+            tape,
+            model,
+        } => {
             let bytes = read(&png)?;
-            let preview = Preview::from_png(&bytes, tape.as_deref())?;
+            let preview = Preview::from_png(&bytes, model.as_deref(), tape.as_deref())?;
             to_value(labelkit_ops::print(&preview, &bytes, &job.options(serial))?)
         }
         Command::Job { job_id } => to_value(labelkit_ops::job(&job_id)?),

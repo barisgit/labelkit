@@ -1,5 +1,7 @@
 //! Python bindings: a thin wrapper over `labelkit-ops`; no behavior of their own.
 //!
+//! Printing and status release the GIL while they wait on the device.
+//!
 //! Failures raise `labelkit.LabelkitError` with `.code` (for example `invalid_svg` or
 //! `job_uncertain`) and `.hint` (the recovery step).
 
@@ -139,11 +141,12 @@ fn text(
     Ok(Preview::rendered(preview))
 }
 
-/// Load a preview PNG; `tape` is needed only when the PNG has no labelkit metadata.
+/// Load a preview PNG exactly as saved; `tape` and `model` are needed only for PNGs
+/// without labelkit metadata.
 #[pyfunction]
-#[pyo3(signature = (png, *, tape=None))]
-fn load_png(png: Vec<u8>, tape: Option<&str>) -> PyResult<Preview> {
-    let inner = labelkit_ops::Preview::from_png(&png, tape).map_err(fail)?;
+#[pyo3(signature = (png, *, tape=None, model=None))]
+fn load_png(png: Vec<u8>, tape: Option<&str>, model: Option<&str>) -> PyResult<Preview> {
+    let inner = labelkit_ops::Preview::from_png(&png, model, tape).map_err(fail)?;
     Ok(Preview { inner, png })
 }
 
@@ -164,10 +167,8 @@ fn print_label(
         dry_run,
         no_history,
     };
-    py_value(
-        py,
-        &labelkit_ops::print(&preview.inner, &preview.png, &options).map_err(fail)?,
-    )
+    let printed = py.detach(|| labelkit_ops::print(&preview.inner, &preview.png, &options));
+    py_value(py, &printed.map_err(fail)?)
 }
 
 /// Print an archived label again, exactly, as a new intent.
@@ -187,14 +188,16 @@ fn reprint(
         dry_run,
         no_history,
     };
-    py_value(py, &labelkit_ops::reprint(source, &options).map_err(fail)?)
+    let printed = py.detach(|| labelkit_ops::reprint(source, &options));
+    py_value(py, &printed.map_err(fail)?)
 }
 
 /// Status of the connected printer.
 #[pyfunction]
 #[pyo3(signature = (*, serial=None))]
 fn status(py: Python<'_>, serial: Option<&str>) -> PyResult<Py<PyAny>> {
-    py_value(py, &labelkit_ops::status(serial).map_err(fail)?)
+    let status = py.detach(|| labelkit_ops::status(serial));
+    py_value(py, &status.map_err(fail)?)
 }
 
 /// The receipt for a job id.

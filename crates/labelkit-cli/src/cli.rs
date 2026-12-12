@@ -94,6 +94,9 @@ uncertain one is refused until you inspect the label. A new copy is a new id.")]
         /// Media id, required only for PNGs without labelkit metadata.
         #[arg(long, value_name = "MEDIA")]
         tape: Option<String>,
+        /// Model id for PNGs without labelkit metadata; default is the first registry model.
+        #[arg(long, value_name = "ID")]
+        model: Option<String>,
     },
     /// Show the receipt for a job id.
     #[command(after_help = "Example: labelkit --json job xanthan-1")]

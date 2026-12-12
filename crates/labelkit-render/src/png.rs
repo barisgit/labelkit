@@ -71,7 +71,7 @@ fn metadata(preview: &Preview) -> Result<Vec<ITXtChunk>, png::EncodingError> {
 }
 
 /// Decode and validate a preview PNG; see [`Preview::from_png`].
-pub(crate) fn decode(bytes: &[u8], media: Option<&str>) -> Result<Preview> {
+pub(crate) fn decode(bytes: &[u8], model: Option<&str>, media: Option<&str>) -> Result<Preview> {
     let mut decoder = Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(Transformations::IDENTITY);
     let header = decoder
@@ -87,7 +87,11 @@ pub(crate) fn decode(bytes: &[u8], media: Option<&str>) -> Result<Preview> {
         ));
     }
     let mut text = texts(info)?;
-    let model = match text.get(MODEL) {
+    let model = match agreed(
+        ErrorCode::ModelConflict,
+        text.get(MODEL).map(String::as_str),
+        model,
+    )? {
         Some(id) => models::find(id)?,
         None => models::default_model(),
     };
@@ -173,16 +177,27 @@ fn resolve_media(
     saved: Option<&str>,
     given: Option<&str>,
 ) -> Result<&'static Media> {
-    match (saved, given) {
-        (Some(saved), Some(given)) if saved != given => Err(Error::new(
-            ErrorCode::MediaConflict,
-            format!("Media {given:?} conflicts with the preview's media {saved:?}."),
-        )),
-        (Some(id), _) | (None, Some(id)) => model.media(id),
-        (None, None) => Err(Error::new(
+    match agreed(ErrorCode::MediaConflict, saved, given)? {
+        Some(id) => model.media(id),
+        None => Err(Error::new(
             ErrorCode::MediaRequired,
             "The PNG has no labelkit media metadata and no media was given.",
         )),
+    }
+}
+
+/// The saved value or the given one; both present must be equal.
+fn agreed<'a>(
+    conflict: ErrorCode,
+    saved: Option<&'a str>,
+    given: Option<&'a str>,
+) -> Result<Option<&'a str>> {
+    match (saved, given) {
+        (Some(saved), Some(given)) if saved != given => Err(Error::new(
+            conflict,
+            format!("{given:?} conflicts with the preview's {saved:?}."),
+        )),
+        (saved, given) => Ok(saved.or(given)),
     }
 }
 
@@ -204,14 +219,19 @@ fn texts(info: &Info<'_>) -> Result<HashMap<String, String>> {
     for chunk in &info.uncompressed_latin1_text {
         keep(&chunk.keyword, Ok(chunk.text.clone()))?;
     }
-    for chunk in &info.compressed_latin1_text {
+    let ours = |keyword: &str| keyword.starts_with("labelkit:");
+    for chunk in info
+        .compressed_latin1_text
+        .iter()
+        .filter(|c| ours(&c.keyword))
+    {
         let mut chunk = chunk.clone();
         keep(
             &chunk.keyword.clone(),
             chunk.decompress_text().and_then(|()| chunk.get_text()),
         )?;
     }
-    for chunk in &info.utf8_text {
+    for chunk in info.utf8_text.iter().filter(|c| ours(&c.keyword)) {
         let mut chunk = chunk.clone();
         keep(
             &chunk.keyword.clone(),

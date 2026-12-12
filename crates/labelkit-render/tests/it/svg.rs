@@ -131,6 +131,7 @@ fn matches_the_python_helper_pixel_for_pixel() {
     let svg = std::fs::read_to_string(golden.join("rects-18.svg")).unwrap();
     let expected = Preview::from_png(
         &std::fs::read(golden.join("rects-18.png")).unwrap(),
+        None,
         Some("18"),
     )
     .unwrap();

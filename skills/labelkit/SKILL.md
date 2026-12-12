@@ -22,7 +22,7 @@ Several labels: one SVG strip printed as one job wastes less tape than one job p
 
 - Printing consumes tape: only print when the user's request covers it. A preview request is not a print request.
 - `labelkit print preview.png --job-id ID --dry-run` validates offline. `labelkit print preview.png --job-id ID` prints the exact pixels, never resized.
-- Choose the job id once per print intent and reuse it on every retry. A completed id returns `no_op: true` without printing. An uncertain id (`job_uncertain`, exit 5) blocks retries: check `labelkit job ID` and ask the user whether the label came out. Never pick a new id to get around it.
+- Choose the job id once per print intent and reuse it on every retry. A completed id returns `no_op: true` without printing. An uncertain id (`job_uncertain` or `completion_unknown`, exit 5) blocks retries: check `labelkit job ID` and ask the user whether the label came out. If it did, the job is done. If it did not and the user still wants the label, that is a new authorized intent with a new id; never pick a new id just to get around the block.
 - `labelkit status` shows the loaded tape and errors. A tape mismatch is refused; ask the user to change tape rather than re-rendering for the wrong tape.
 
 ## History

@@ -63,6 +63,8 @@ pub struct DeviceStatus {
     pub model: &'static str,
     /// USB serial.
     pub serial: String,
+    /// Idle, error-free, and able to print.
+    pub ready: bool,
     /// Decoded status.
     #[serde(flatten)]
     pub status: Status,
@@ -77,7 +79,11 @@ pub fn print(preview: &Preview, png: &[u8], options: &PrintOptions<'_>) -> Resul
 pub fn reprint(source: &str, options: &PrintOptions<'_>) -> Result<Printed> {
     let source = JobId::new(source)?;
     let archived = Journal::open_default()?.archived(&source)?;
-    let preview = Preview::from_png(&archived.png, Some(&archived.entry.media))?;
+    let preview = Preview::from_png(
+        &archived.png,
+        Some(&archived.entry.model),
+        Some(&archived.entry.media),
+    )?;
     send(&preview, &archived.png, options, Some(&source))
 }
 
@@ -87,10 +93,12 @@ pub fn status(serial: Option<&str>) -> Result<DeviceStatus> {
     Journal::open_default()?.with_device(
         || Printer::open(model, serial),
         |printer| {
+            let status = printer.status()?;
             Ok(DeviceStatus {
                 model: model.id,
                 serial: printer.serial().to_owned(),
-                status: printer.status()?,
+                ready: status.ready(),
+                status,
             })
         },
     )

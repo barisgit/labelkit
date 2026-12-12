@@ -147,11 +147,22 @@ pub fn text(text: String, tape: String, options: Option<TextOptions>) -> Result<
     Ok(Preview::rendered(preview))
 }
 
-/// Load a preview PNG; `tape` is needed only when the PNG has no labelkit metadata.
+/// Options for `loadPng`, needed only for PNGs without labelkit metadata.
+#[napi(object)]
+pub struct LoadOptions {
+    /// Media id.
+    pub tape: Option<String>,
+    /// Model id; default is the first registry model.
+    pub model: Option<String>,
+}
+
+/// Load a preview PNG exactly as saved.
 #[napi]
-pub fn load_png(png: Buffer, tape: Option<String>) -> Result<Preview> {
+pub fn load_png(png: Buffer, options: Option<LoadOptions>) -> Result<Preview> {
     let png = png.to_vec();
-    let inner = labelkit_ops::Preview::from_png(&png, tape.as_deref()).map_err(fail)?;
+    let (model, tape) = options.map_or((None, None), |o| (o.model, o.tape));
+    let inner =
+        labelkit_ops::Preview::from_png(&png, model.as_deref(), tape.as_deref()).map_err(fail)?;
     Ok(Preview { inner, png })
 }
 

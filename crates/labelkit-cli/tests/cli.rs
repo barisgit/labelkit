@@ -101,7 +101,7 @@ impl Device for Bench {
 /// Print a preview PNG through the library onto the bench device, as an earlier session would.
 fn print_on_bench(env: &Env, png: &Path, job_id: &str) {
     let bytes = std::fs::read(png).unwrap();
-    let preview = Preview::from_png(&bytes, None).unwrap();
+    let preview = Preview::from_png(&bytes, None, None).unwrap();
     let journal = Journal::open(env.state()).unwrap();
     let job_id = JobId::new(job_id).unwrap();
     let source = &preview.source;

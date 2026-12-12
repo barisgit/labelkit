@@ -20,21 +20,29 @@ serde_json.workspace = true
 [build-dependencies]
 napi-build.workspace = true
 
-# FFI glue: the workspace lints minus `unsafe_code = "forbid"`, which napi's generated code trips.
+# The workspace lints without `unsafe_code = "forbid"`, which napi's generated FFI code
+# trips; boundaries.rs keeps the rest in step with the workspace.
 [lints.rust]
 missing_docs = "warn"
+unused_qualifications = "warn"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
-too_many_lines = "warn"
 cognitive_complexity = "warn"
+too_many_lines = "warn"
 allow_attributes_without_reason = "warn"
 allow_attributes = "warn"
+module_name_repetitions = "warn"
 unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
+todo = "warn"
 dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+# Curated allows: documented once here instead of scattered per item.
 missing_errors_doc = "allow"
+missing_panics_doc = "allow"
 must_use_candidate = "allow"
 # napi-rs converts JS arguments into owned Rust values; exported functions cannot borrow them.
 needless_pass_by_value = "allow"

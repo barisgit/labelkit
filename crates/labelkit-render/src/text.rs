@@ -60,7 +60,7 @@ pub fn text(
     if let Some(payload) = qr {
         pieces.push(qr::qr(payload, media.band.height)?);
     }
-    let label = Label::new(model, media, compose(model, &pieces))?;
+    let label = Label::new(model, media, compose(model, media.band, &pieces))?;
     Ok(Preview {
         label,
         source: Source {
@@ -76,14 +76,16 @@ pub fn text(
     })
 }
 
-fn compose(model: &Model, pieces: &[Raster]) -> Raster {
+/// Pieces side by side, each centred on the printable band.
+fn compose(model: &Model, band: Band, pieces: &[Raster]) -> Raster {
     let gaps = GAP * u32::try_from(pieces.len().saturating_sub(1)).unwrap_or(0);
     let width = pieces.iter().map(Raster::width).sum::<u32>() + 2 * EDGE + gaps;
     let height = u32::from(model.head_pins);
     let mut raster = Raster::new(width, height);
     let mut x = EDGE;
     for piece in pieces {
-        raster.draw(piece, x, height.saturating_sub(piece.height()) / 2);
+        let free = u32::from(band.height).saturating_sub(piece.height());
+        raster.draw(piece, x, u32::from(band.top) + free / 2);
         x += piece.width() + GAP;
     }
     raster

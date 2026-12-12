@@ -85,6 +85,7 @@ codes! {
     UnknownMedia => "unknown_media", Input, "Run labelkit models for the media each model supports.";
     MediaRequired => "media_required", Input, "Pass --tape; the PNG carries no labelkit media metadata.";
     MediaConflict => "media_conflict", Input, "Omit --tape or render again for the intended media.";
+    ModelConflict => "model_conflict", Input, "Omit --model or render again for the intended model.";
     InvalidLength => "invalid_length", Input, "Run labelkit canvas for the supported length range.";
     InvalidImage => "invalid_image", Input, "Use a 1-bit PNG exactly as tall as the print head; images are never resized.";
     InvalidFormat => "invalid_format", Input, "Use a single-frame PNG from labelkit render or text.";
@@ -111,7 +112,7 @@ codes! {
     Io => "io_failed", Input, "Check the path and its permissions.";
     State => "state_failed", Input, "Check the labelkit state directory; never delete it to force a retry.";
     UsbUnavailable => "usb_unavailable", Device, "Check USB permissions and that the printer is powered on.";
-    PrinterSelection => "printer_selection", Device, "Connect exactly one matching printer, or pass --serial.";
+    PrinterSelection => "printer_selection", Device, "Connect exactly one matching printer, or pass --serial. A PT-P700 in P-touch Editor Lite mode does not count: turn Lite off.";
     PrinterLocked => "printer_locked", Device, "Another labelkit process is using the printer; wait for it to finish.";
     InvalidStatus => "invalid_status", Device, "Check USB and that the printer is in raster mode.";
     StatusTimeout => "status_timeout", Device, "Check USB and printer power.";

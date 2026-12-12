@@ -723,6 +723,7 @@ dependencies = [
  "labelkit-render",
  "labelkit-usb",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
