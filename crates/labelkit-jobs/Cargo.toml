@@ -1,0 +1,19 @@
+[package]
+name = "labelkit-jobs"
+description = "Print-once receipts, a reproducible print history, and the printer lock for labelkit."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+labelkit.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
