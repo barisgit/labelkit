@@ -196,6 +196,10 @@ impl<T: Transport> Device for Printer<T> {
         self.print_pages(&[label], PrintMode::Single)
     }
 
+    fn supports_mode(&self, mode: PrintMode<'_>) -> bool {
+        self.model.driver().supports_mode(self.model, mode)
+    }
+
     fn print_pages(&mut self, labels: &[&Label], mode: PrintMode<'_>) -> Result<()> {
         if let Some(label) = labels.first()
             && label.model() != self.model

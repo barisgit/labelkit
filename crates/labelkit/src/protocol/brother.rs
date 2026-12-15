@@ -57,9 +57,13 @@ impl Driver for PtouchRaster {
         print_job(&[label], PrintMode::Single)
     }
 
+    fn supports_mode(&self, model: &Model, mode: PrintMode<'_>) -> bool {
+        mode == PrintMode::Single || model.features.auto_cut
+    }
+
     fn print_pages_session(&self, labels: &[&Label], mode: PrintMode<'_>) -> Result<Session> {
         validate_pages(labels, mode)?;
-        if mode != PrintMode::Single && !labels[0].model().features.auto_cut {
+        if !self.supports_mode(labels[0].model(), mode) {
             return Err(Error::new(
                 ErrorCode::InvalidSequence,
                 "Page sequences require an automatic cutter.",

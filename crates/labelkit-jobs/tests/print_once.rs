@@ -37,6 +37,9 @@ impl Device for Fake {
         model.driver().decode_status(model, &frame)
     }
 
+    fn supports_mode(&self, _mode: PrintMode<'_>) -> bool {
+        true
+    }
     fn print_pages(&mut self, pages: &[&Label], mode: PrintMode<'_>) -> Result<()> {
         assert!(!matches!(mode, PrintMode::Single));
         self.log
@@ -570,3 +573,6 @@ fn finish_cannot_be_recorded_as_completed_without_releasing_ownership() {
     assert!(conflict.message.contains("lot") && conflict.message.contains("end"));
     assert_eq!(bench.log.borrow().printed, 2);
 }
+
+#[path = "print_once/preflight.rs"]
+mod preflight;

@@ -14,6 +14,10 @@ pub trait Driver: Send + Sync {
     fn status_session(&self, model: &Model) -> Session;
     /// The session that prints one label and awaits its completion.
     fn print_session(&self, label: &Label) -> Session;
+    /// Whether this driver supports the mode on the given model.
+    fn supports_mode(&self, _model: &Model, mode: PrintMode<'_>) -> bool {
+        mode == PrintMode::Single
+    }
     /// The session for an ordered print intent, awaiting completion of each page.
     fn print_pages_session(&self, labels: &[&Label], mode: PrintMode<'_>) -> Result<Session> {
         validate_pages(labels, mode)?;

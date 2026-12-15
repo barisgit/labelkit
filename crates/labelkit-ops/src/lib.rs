@@ -219,7 +219,7 @@ fn send(
     };
     if let Some(id) = chain {
         JobId::new(id)?;
-        if options.serial.is_none_or(str::is_empty) {
+        if options.serial.is_none_or(|s| s.trim().is_empty()) {
             return Err(Error::new(
                 ErrorCode::InvalidSequence,
                 "A chain requires an explicit --serial.",

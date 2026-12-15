@@ -93,6 +93,9 @@ impl Device for Bench {
         frame[10] = 12;
         self.model().driver().decode_status(self.model(), &frame)
     }
+    fn supports_mode(&self, _mode: PrintMode<'_>) -> bool {
+        true
+    }
     fn print_pages(&mut self, labels: &[&Label], mode: PrintMode<'_>) -> Result<()> {
         labelkit::validate_pages(labels, mode)
     }
@@ -314,6 +317,21 @@ fn batch_and_chain_are_checked_before_opening_any_device() {
         "invalid_sequence",
     );
     for (command, mode) in [("print", "chain"), ("finish", "finish")] {
+        env.fails(
+            &[
+                "--serial",
+                " ",
+                command,
+                &a,
+                "--chain",
+                "bench",
+                "--job-id",
+                "a",
+                "--dry-run",
+            ],
+            3,
+            "invalid_sequence",
+        );
         let output = env.ok(&[
             "--serial",
             "demo",

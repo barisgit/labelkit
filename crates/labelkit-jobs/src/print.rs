@@ -62,9 +62,7 @@ impl Journal {
         }
         chain::check(&connection, mode, request)?;
         let mut device = open()?;
-        if matches!(mode, PrintMode::Chain(_) | PrintMode::Finish(_))
-            && request.serial != Some(device.serial())
-        {
+        if request.serial.is_some_and(|s| s != device.serial()) {
             return Err(Error::new(
                 ErrorCode::PrinterSelection,
                 "Opened printer does not match the selected serial.",
@@ -78,6 +76,12 @@ impl Journal {
                     device.model().name,
                     request.label.model().name
                 ),
+            ));
+        }
+        if !device.supports_mode(mode) {
+            return Err(Error::new(
+                ErrorCode::InvalidSequence,
+                "The selected printer does not support this print mode.",
             ));
         }
         device.status()?.require_ready(request.label)?;

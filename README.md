@@ -69,7 +69,7 @@ labelkit reprint lot-42 --job-id lot-42-again
 
 ## Separate labels without repeated leader feed
 
-Available since 0.2.0. Batch and chain cuts were physically verified on the PT-P710BT over Bluetooth. Use one shared journal for all users. During a chain, older clients sharing it are blocked at receipt insertion, but cannot continue or finish it.
+Available since 0.2.0. Batch and chain cuts were physically verified on the PT-P710BT over Bluetooth. Run all print commands on the same host under one shared printer account (for example via SSH), with the same `XDG_STATE_HOME`. The journal defaults to `~/.local/state/labelkit` and is private to that account. Separate login accounts do not share chain locks or receipts by default. During a chain, older clients sharing it are blocked at receipt insertion, but cannot continue or finish it.
 
 **Known list:** `labelkit batch a.png b.png --job-id pair-1` requests a cut between pages in one job. All previews must use the same model and tape. Page order matters. `reprint pair-1 --job-id pair-2` repeats the entire batch. If interrupted, inspect the output: some pages may already have printed. Never automatically resubmit a partial batch.
 

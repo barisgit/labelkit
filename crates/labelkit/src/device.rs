@@ -48,6 +48,11 @@ pub trait Device {
     /// Send one label and return only after the printer explicitly reports completion.
     /// Never retries: any error after the first byte leaves the outcome unknown.
     fn print(&mut self, label: &Label) -> Result<()>;
+    /// Preflight before reserving a receipt. Sequence-capable devices override
+    /// this alongside `print_pages`; never send data during this check.
+    fn supports_mode(&self, mode: PrintMode<'_>) -> bool {
+        mode == PrintMode::Single
+    }
     /// Execute an ordered intent. Never emulate a batch with standalone prints.
     fn print_pages(&mut self, labels: &[&Label], mode: PrintMode<'_>) -> Result<()> {
         validate_pages(labels, mode)?;

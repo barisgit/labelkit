@@ -8,15 +8,15 @@
       assets = {
         aarch64-darwin = {
           target = "aarch64-apple-darwin";
-          hash = "sha256-td4oorOza7q6ObJzyMgPxY5dDSo6gwACp9VAaZ780uI=";
+          hash = "sha256-fShYt1UUcYlx5Tk0y90C7uHCwfZ9JOMZEWbrD9i6QDg=";
         };
         aarch64-linux = {
           target = "aarch64-unknown-linux-gnu";
-          hash = "sha256-/lLzznVyCrUCPa/hX5wNMSPdIjJdM7tvbwJTbkFaC5g=";
+          hash = "sha256-VlcN467WmpcH5Zfyw/jOEXRx4WL4x+uaSB4ZgGTQ86g=";
         };
         x86_64-linux = {
           target = "x86_64-unknown-linux-gnu";
-          hash = "sha256-CyEIQdPEhQDSRNuNZ4kX8yrWd0LMLIs63VkmfG9Qlpg=";
+          hash = "sha256-gpqVf2Q5tPdEZQV2Frpb+imj5ghwkMzpQIBxOgO7CQY=";
         };
       };
     in {
