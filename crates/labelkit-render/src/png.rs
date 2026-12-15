@@ -72,6 +72,15 @@ fn metadata(preview: &Preview) -> Result<Vec<ITXtChunk>, png::EncodingError> {
 
 /// Decode and validate a preview PNG; see [`Preview::from_png`].
 pub(crate) fn decode(bytes: &[u8], model: Option<&str>, media: Option<&str>) -> Result<Preview> {
+    decode_with(bytes, model, media, || Ok(None))
+}
+
+pub(crate) fn decode_with(
+    bytes: &[u8],
+    model: Option<&str>,
+    media: Option<&str>,
+    detect: impl FnOnce() -> Result<Option<(String, String)>>,
+) -> Result<Preview> {
     let mut decoder = Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(Transformations::IDENTITY);
     let header = decoder
@@ -87,16 +96,31 @@ pub(crate) fn decode(bytes: &[u8], model: Option<&str>, media: Option<&str>) -> 
         ));
     }
     let mut text = texts(info)?;
-    let model = match agreed(
+    let id = agreed(
         ErrorCode::ModelConflict,
         text.get(MODEL).map(String::as_str),
         model,
+    )?;
+    let stock = agreed(
+        ErrorCode::MediaConflict,
+        text.get(MEDIA).map(String::as_str),
+        media,
+    )?;
+    let target = if id.is_none() || stock.is_none() {
+        detect()?
+    } else {
+        None
+    };
+    let model = match agreed(
+        ErrorCode::ModelConflict,
+        id,
+        target.as_ref().map(|t| t.0.as_str()),
     )? {
         Some(id) => models::find(id)?,
         None => models::default_model(),
     };
     check_image(model, info)?;
-    let media = resolve_media(model, text.get(MEDIA).map(String::as_str), media)?;
+    let media = resolve_media(model, stock, target.as_ref().map(|t| t.1.as_str()))?;
     let (width, height) = (info.width, info.height);
     let size = reader
         .output_buffer_size()

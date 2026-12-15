@@ -4,19 +4,19 @@
 
   outputs = { nixpkgs, ... }:
     let
-      version = "0.2.0";
+      version = "0.3.0";
       assets = {
         aarch64-darwin = {
           target = "aarch64-apple-darwin";
-          hash = "sha256-fShYt1UUcYlx5Tk0y90C7uHCwfZ9JOMZEWbrD9i6QDg=";
+          hash = "sha256-3QLl9fl7iAQr045i6fnh96Uu9gVwapHJvBx3RAIv0/Y=";
         };
         aarch64-linux = {
           target = "aarch64-unknown-linux-gnu";
-          hash = "sha256-VlcN467WmpcH5Zfyw/jOEXRx4WL4x+uaSB4ZgGTQ86g=";
+          hash = "sha256-9Tw1f0wqLwIdZ7f1t9VS0L6dflIXt6FNsurcs4J4ZlE=";
         };
         x86_64-linux = {
           target = "x86_64-unknown-linux-gnu";
-          hash = "sha256-gpqVf2Q5tPdEZQV2Frpb+imj5ghwkMzpQIBxOgO7CQY=";
+          hash = "sha256-mWcgdo/dGNJFKPO6EJDUKDHEKK+gEK8eC2u5FrMGnRU=";
         };
       };
     in {

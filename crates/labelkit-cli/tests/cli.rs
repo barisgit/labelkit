@@ -216,6 +216,104 @@ fn journey_1_svg_canvas_render_dry_run_and_receipt() {
 }
 
 #[test]
+fn print_svg_matches_the_preview_and_replays_without_a_device() {
+    let env = Env::new();
+    let svg = env.path("rack.svg");
+    std::fs::write(
+        &svg,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 128">
+        <text x="10" y="75" font-size="24">RACK 4</text></svg>"#,
+    )
+    .unwrap();
+    let svg = svg.to_str().unwrap();
+    let font = font();
+    env.fails(
+        &[
+            "print",
+            svg,
+            "--font",
+            &font,
+            "--job-id",
+            "rack",
+            "--dry-run",
+        ],
+        3,
+        "media_required",
+    );
+    let dry = env.ok(&[
+        "print",
+        svg,
+        "--font",
+        &font,
+        "--job-id",
+        "rack",
+        "--dry-run",
+        "--tape",
+        "12",
+    ]);
+    assert_eq!(dry["printer_checked"], false);
+    assert!(!env.state().exists());
+    assert!(!env.path("cache").exists());
+    let preview = env.ok(&["render", svg, "--font", &font, "--tape", "12"]);
+    assert_eq!(dry["digest"], preview["digest"]);
+    print_on_bench(
+        &env,
+        Path::new(preview["preview"].as_str().unwrap()),
+        "rack",
+    );
+    let replay = env.ok(&["print", svg, "--font", &font, "--job-id", "rack"]);
+    assert_eq!(replay["no_op"], true);
+}
+
+#[test]
+fn print_template_accepts_one_object_and_chain_flags_but_not_a_series() {
+    let env = Env::new();
+    let template = env.path("tag.svg.j2");
+    std::fs::write(
+        &template,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{{ canvas.view_box }}">
+        {{ fit_text(name ~ suffix, 3, printable.top + 2, canvas.width - 6, printable.height - 4) }}
+        </svg>"#,
+    )
+    .unwrap();
+    let template = template.to_str().unwrap();
+    let data = env.path("tag.json");
+    let data = data.to_str().unwrap();
+    std::fs::write(data, r#"{"name":"A"}"#).unwrap();
+    let args = [
+        "--serial",
+        "bench",
+        "print",
+        template,
+        "--job-id",
+        "tag",
+        "--dry-run",
+        "--chain",
+        "strip",
+        "--model",
+        "pt-p700",
+        "--tape",
+        "9",
+        "--length-mm",
+        "30",
+        "--var",
+        "suffix=01",
+        "--data",
+        data,
+    ];
+    let dry = env.ok(&args);
+    assert_eq!(dry["mode"], "chain");
+    assert_eq!(dry["chain"], "strip");
+    assert_eq!(dry["pages"][0]["pixels"][0], 213);
+    for bad in [r#"[{"name":"A"}]"#, r#"{"name":"A","suffix":"02"}"#, "null"] {
+        std::fs::write(data, bad).unwrap();
+        env.fails(&args, 3, "invalid_template");
+    }
+    assert!(!env.state().exists());
+    assert!(!env.path("cache").exists());
+}
+
+#[test]
 fn journey_2_text_shortcut_previews_and_validates() {
     let env = Env::new();
     let data = env.ok(&["text", "Xanthan Gum", "--tape", "12"]);
@@ -224,6 +322,19 @@ fn journey_2_text_shortcut_previews_and_validates() {
     assert_eq!(data["pixels"][1], 128);
     let dry = env.ok(&["print", preview, "--job-id", "xanthan-1", "--dry-run"]);
     assert_eq!(dry["media"], "12");
+    env.fails(
+        &[
+            "print",
+            preview,
+            "--job-id",
+            "xanthan-1",
+            "--dry-run",
+            "--tape",
+            "9",
+        ],
+        3,
+        "media_conflict",
+    );
     assert!(!env.state().exists(), "dry runs write no receipts");
 }
 

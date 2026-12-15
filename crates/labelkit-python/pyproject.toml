@@ -3,15 +3,30 @@ requires = ["maturin>=1.9,<2"]
 build-backend = "maturin"
 
 [project]
-name = "labelkit"
-version = "0.2.0"
-description = "Label printers as a library: exact rasters, print-once receipts, history."
+name = "labelkit-print"
+version = "0.3.0"
+description = "Render exact label previews and print to Brother P-touch printers with job receipts."
+readme = "README.md"
 license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-*", "NOTICES.txt"]
 requires-python = ">=3.10"
+keywords = ["label", "printing", "brother", "p-touch", "svg"]
+classifiers = [
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: POSIX :: Linux",
+]
+
+[project.urls]
+Repository = "https://github.com/barisgit/labelkit"
+Issues = "https://github.com/barisgit/labelkit/issues"
 
 [tool.maturin]
-module-name = "labelkit._labelkit"
+module-name = "labelkit_print._labelkit"
 python-source = "python"
+exclude = ["**/__pycache__/**"]
 
 [dependency-groups]
 dev = ["maturin>=1.9,<2", "pytest>=8"]

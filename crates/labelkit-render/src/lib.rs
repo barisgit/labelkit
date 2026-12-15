@@ -8,14 +8,21 @@
 //!
 //! Only the fonts in a [`Fonts`] set are ever loaded; system fonts never are.
 
+mod fit;
 mod fonts;
 mod png;
+mod prepared;
 mod preview;
+pub use prepared::{Artwork, Label};
 mod qr;
 mod svg;
+mod template;
 mod text;
 
 pub use fonts::{FontInfo, Fonts};
 pub use preview::{Preview, Source};
 pub use svg::render_svg;
 pub use text::text;
+
+pub(crate) use fit::fit_text;
+pub use template::Template;

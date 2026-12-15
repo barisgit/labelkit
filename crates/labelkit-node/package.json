@@ -1,6 +1,11 @@
 {
-  "name": "labelkit",
-  "version": "0.2.0",
+  "name": "labelkit-print",
+  "version": "0.3.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/barisgit/labelkit.git",
+    "directory": "crates/labelkit-node"
+  },
   "description": "Label printers as a library: exact rasters, print-once receipts, history.",
   "license": "MIT OR Apache-2.0",
   "private": true,
@@ -11,7 +16,8 @@
   },
   "scripts": {
     "build": "napi build --platform",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "pack:release": "node pack-release.mjs"
   },
   "devDependencies": {
     "@napi-rs/cli": "3.12.0"

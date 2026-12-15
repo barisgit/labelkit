@@ -11,6 +11,8 @@ use napi::bindgen_prelude::{Buffer, ClassInstance};
 use napi_derive::napi;
 use serde_json::Value;
 
+mod printers;
+
 type Result<T> = napi::Result<T, String>;
 
 fn fail(error: labelkit::Error) -> napi::Error<String> {
@@ -46,14 +48,14 @@ fn fonts(paths: Option<Vec<String>>, bundled: bool) -> labelkit::Result<Fonts> {
 /// A rendered or loaded label with its exact PNG bytes.
 #[napi]
 pub struct Preview {
-    inner: labelkit_ops::Preview,
-    png: Vec<u8>,
+    inner: labelkit_ops::Label,
 }
 
 impl Preview {
     fn rendered(inner: labelkit_ops::Preview) -> Self {
-        let png = inner.to_png();
-        Self { inner, png }
+        Self {
+            inner: inner.into(),
+        }
     }
 }
 
@@ -62,19 +64,25 @@ impl Preview {
     /// Content-free summary: model, media, pixels, length, digest.
     #[napi]
     pub fn info(&self) -> Result<Value> {
-        json(self.inner.label.info())
+        json(self.inner.preview().label.info())
     }
 
     /// What the label says: text, QR payload, source SVG, font families.
     #[napi]
     pub fn source(&self) -> Result<Value> {
-        json(&self.inner.source)
+        json(&self.inner.preview().source)
+    }
+
+    /// Expanded SVG when this label was rendered from artwork.
+    #[napi]
+    pub fn svg(&self) -> Option<String> {
+        self.inner.svg().map(str::to_owned)
     }
 
     /// The exact PNG that `print` sends.
     #[napi]
     pub fn png(&self) -> Buffer {
-        self.png.clone().into()
+        self.inner.png().to_vec().into()
     }
 
     /// Save as a new PNG (never overwrites); default: a new file in the preview cache.
@@ -121,6 +129,36 @@ pub fn render_svg(svg: String, tape: String, options: Option<RenderOptions>) -> 
     Ok(Preview::rendered(preview))
 }
 
+/// Render one trusted SVG template with a JSON object and optional font files.
+#[napi]
+pub fn render_template(
+    svg: String,
+    tape: String,
+    length_mm: f64,
+    variables: Value,
+    options: Option<RenderOptions>,
+) -> Result<Preview> {
+    let options = options.unwrap_or(RenderOptions {
+        fonts: None,
+        model: None,
+    });
+    let (model, media) = target(&tape, options.model.as_deref()).map_err(fail)?;
+    let fonts = fonts(options.fonts, true).map_err(fail)?;
+    let template =
+        labelkit_ops::Template::new(model, media, length_mm, &svg, fonts).map_err(fail)?;
+    Ok(Preview::rendered(
+        template.render(&variables).map_err(fail)?,
+    ))
+}
+
+/// Exact PNG bytes from one archived page (one-based, default first).
+#[napi]
+pub fn export_png(job_id: String, page: Option<u32>) -> Result<Buffer> {
+    labelkit_ops::export_png(&job_id, page.unwrap_or(1) as usize)
+        .map(Buffer::from)
+        .map_err(fail)
+}
+
 /// Options for `text`.
 #[napi(object)]
 pub struct TextOptions {
@@ -159,14 +197,14 @@ pub struct LoadOptions {
 /// Load a preview PNG exactly as saved.
 #[napi]
 pub fn load_png(png: Buffer, options: Option<LoadOptions>) -> Result<Preview> {
-    let png = png.to_vec();
     let (model, tape) = options.map_or((None, None), |o| (o.model, o.tape));
     let inner =
-        labelkit_ops::Preview::from_png(&png, model.as_deref(), tape.as_deref()).map_err(fail)?;
-    Ok(Preview { inner, png })
+        labelkit_ops::Label::from_png(&png, model.as_deref(), tape.as_deref()).map_err(fail)?;
+    Ok(Preview { inner })
 }
 
 /// Options for `print` and `reprint`.
+#[derive(Default)]
 #[napi(object)]
 pub struct PrintOptions {
     /// Required printer serial.
@@ -189,8 +227,14 @@ fn print_options<'a>(job_id: &'a str, options: Option<&'a PrintOptions>) -> OpsP
 /// Print a preview at most once per job id.
 #[napi]
 pub fn print(preview: &Preview, job_id: String, options: Option<PrintOptions>) -> Result<Value> {
-    let options = print_options(&job_id, options.as_ref());
-    json(labelkit_ops::print(&preview.inner, &preview.png, &options).map_err(fail)?)
+    let printer = printers::ManagedPrinter::new(options)?;
+    json(
+        printer
+            .inner
+            .print(labelkit_ops::Artwork::Ready(&preview.inner), &job_id)
+            .map_err(fail)?
+            .outcome,
+    )
 }
 
 /// Options for `printPages`.
@@ -217,19 +261,16 @@ pub fn print_pages(
     options: Option<PrintPagesOptions>,
 ) -> Result<Value> {
     let options = options.unwrap_or_default();
-    let mode = labelkit_ops::page_mode(options.chain.as_deref(), options.finish.unwrap_or(false))
-        .map_err(fail)?;
-    let options = OpsPrintOptions {
-        job_id: &job_id,
-        serial: options.serial.as_deref(),
-        dry_run: options.dry_run.unwrap_or(false),
-        no_history: options.no_history.unwrap_or(false),
+    let mode = printers::PageMode {
+        chain: options.chain,
+        finish: options.finish,
     };
-    let pages: Vec<_> = pages
-        .iter()
-        .map(|page| (&page.inner, page.png.as_slice()))
-        .collect();
-    json(labelkit_ops::print_pages(&pages, mode, &options).map_err(fail)?)
+    let printer = printers::ManagedPrinter::new(Some(PrintOptions {
+        serial: options.serial,
+        dry_run: options.dry_run,
+        no_history: options.no_history,
+    }))?;
+    printer.print_pages(pages, job_id, Some(mode))?.outcome()
 }
 
 /// Close a chain in the journal after manually feeding and cutting its tape.
@@ -273,11 +314,14 @@ pub struct HistoryOptions {
 /// Search printed labels, newest first.
 #[napi]
 pub fn history(options: Option<HistoryOptions>) -> Result<Value> {
-    let query = options.map_or_else(HistoryQuery::default, |o| HistoryQuery {
+    json(labelkit_ops::history(&history_query(options)).map_err(fail)?)
+}
+
+fn history_query(options: Option<HistoryOptions>) -> HistoryQuery {
+    options.map_or_else(HistoryQuery::default, |o| HistoryQuery {
         text: o.query,
         since: o.since,
         until: o.until,
         limit: o.limit.unwrap_or(0),
-    });
-    json(labelkit_ops::history(&query).map_err(fail)?)
+    })
 }

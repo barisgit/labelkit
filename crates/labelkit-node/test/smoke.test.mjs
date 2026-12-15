@@ -77,3 +77,11 @@ test("errors carry the labelkit code", () => {
   assert.throws(() => labelkit.job("never-printed"), { code: "job_not_found" });
   assert.deepEqual(labelkit.history({ query: "nothing" }), []);
 });
+
+test('template expansion and archive lookup are offline', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="{{ canvas.view_box }}">{{ fit_text(name,0,printable.top,canvas.width,printable.height) }}</svg>';
+  const preview = labelkit.renderTemplate(svg, '9', 50, {name: 'A&B'});
+  assert.ok(preview.png().length > 100);
+  assert.throws(() => labelkit.renderTemplate(svg, '9', 50, {}), {code: 'invalid_template'});
+  assert.throws(() => labelkit.exportPng('absent-template-job'), /absent-template-job/);
+});
