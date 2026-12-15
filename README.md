@@ -11,7 +11,38 @@ flowchart LR
   E --> F["reprint ID --job-id NEW"]
 ```
 
-Supported: Brother PT-P700 (3.5-24 mm TZe). New models are registry entries; new protocol families implement one trait.
+## Install
+
+Download the binary for your machine from [GitHub Releases](https://github.com/barisgit/labelkit/releases/latest) and check it against `SHA256SUMS`. For example, on 64-bit Raspberry Pi OS:
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 labelkit-aarch64-unknown-linux-gnu "$HOME/.local/bin/labelkit"
+"$HOME/.local/bin/labelkit" --json models
+```
+
+The other builds are `labelkit-x86_64-unknown-linux-gnu` (Linux) and `labelkit-aarch64-apple-darwin` (Apple Silicon, unsigned). Put the install directory on `PATH`. To build from a checkout, use `cargo install --locked --path crates/labelkit-cli`. No printer is needed to render or dry-run a label.
+
+## Printer compatibility
+
+<!-- compatibility -->
+| Model | USB | Bluetooth (Linux) |
+| --- | --- | --- |
+| Brother PT-P700 | tested | — |
+| Brother PT-P710BT | untested | tested |
+<!-- /compatibility -->
+
+`tested` means a human confirmed a physical print. `untested` means implemented without that confirmation, even if status works. `broken` means known not to work. A dash means unsupported. Run `just compatibility` after changing the registry.
+
+Auto-cut is enabled. Use cutter-safe tape such as standard laminated TZe. Do not load specialty stock that requires manual cutting; the printer’s width report cannot distinguish it.
+
+USB discovery is the default. On Linux, use the Bluetooth Classic address from `bluetoothctl devices` in the same `serial` argument used by the CLI and bindings. The model determines the RFCOMM channel and printable bands. Replace the example address and use the same selector for status, print and reprint.
+
+```sh
+labelkit --serial bt:pt-p710bt:AA:BB:CC:DD:EE:FF status
+labelkit text "Sample" --model pt-p710bt --tape 24 --output sample.png
+labelkit --serial bt:pt-p710bt:AA:BB:CC:DD:EE:FF print sample.png --job-id sample-1 --dry-run
+```
 
 ## CLI
 

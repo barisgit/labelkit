@@ -13,3 +13,7 @@ serde.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+bluer = { version = "0.17.4", features = ["rfcomm"] }
+tokio = { version = "1", features = ["io-util", "rt", "time", "net"] }

@@ -19,6 +19,12 @@ pub struct Model {
     pub family: Family,
     /// USB vendor and product id used for discovery.
     pub usb: UsbId,
+    /// Physical print verification, keyed by supported transport.
+    pub transports: Transports,
+    /// Bluetooth Classic serial service channel, if available.
+    pub rfcomm_channel: Option<u8>,
+    /// Expected status model byte, when known.
+    pub status_code: Option<u8>,
     /// Print head pins: every raster for this model is exactly this many rows high.
     pub head_pins: u16,
     /// Resolution along and across the medium, in dots per inch.
@@ -29,6 +35,28 @@ pub struct Model {
     pub media: &'static [Media],
     /// Protocol features the driver enables for this model.
     pub features: Features,
+}
+
+/// Physical print evidence, independent of discovery or status success.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verification {
+    /// Implemented without a confirmed print.
+    Untested,
+    /// A human confirmed physical output.
+    Tested,
+    /// Known not to work.
+    Broken,
+}
+
+/// Verification for each supported transport. Unsupported keys are omitted.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Transports {
+    /// USB raster interface.
+    pub usb: Verification,
+    /// Bluetooth Classic serial interface.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bluetooth: Option<Verification>,
 }
 
 /// USB identity of a model.
@@ -62,6 +90,16 @@ pub struct Band {
     pub height: u16,
 }
 
+/// Initialization and compression command ordering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PageSetup {
+    /// Select compression before switching modes, as on the PT-P700.
+    Legacy,
+    /// Send page dimensions and status control before selecting compression.
+    Explicit,
+}
+
 /// Protocol features a driver enables per model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Features {
@@ -69,6 +107,8 @@ pub struct Features {
     pub packbits: bool,
     /// The model needs an explicit switch to raster command mode (`ESC i a 1`).
     pub raster_mode_switch: bool,
+    /// Send explicit page information, margins and automatic status control.
+    pub page_setup: PageSetup,
     /// The model cuts automatically when `ESC i M` sets the auto-cut bit.
     pub auto_cut: bool,
 }
@@ -116,24 +156,67 @@ const PTOUCH_128_TAPES: &[Media] = &[
     tape("24", "24 mm tape", 24, 128),
 ];
 
-const MODELS: &[Model] = &[Model {
-    id: "pt-p700",
-    name: "Brother PT-P700",
-    family: Family::PtouchRaster,
-    usb: UsbId {
-        vendor: 0x04f9,
-        product: 0x2061,
+const MODELS: &[Model] = &[
+    Model {
+        id: "pt-p700",
+        transports: Transports {
+            usb: Verification::Tested,
+            bluetooth: None,
+        },
+        rfcomm_channel: None,
+        status_code: None,
+        name: "Brother PT-P700",
+        family: Family::PtouchRaster,
+        usb: UsbId {
+            vendor: 0x04f9,
+            product: 0x2061,
+        },
+        head_pins: 128,
+        dpi: 180,
+        max_columns: 2000,
+        media: PTOUCH_128_TAPES,
+        features: Features {
+            page_setup: PageSetup::Legacy,
+            packbits: true,
+            raster_mode_switch: true,
+            auto_cut: true,
+        },
     },
-    head_pins: 128,
-    dpi: 180,
-    max_columns: 2000,
-    media: PTOUCH_128_TAPES,
-    features: Features {
-        packbits: true,
-        raster_mode_switch: true,
-        auto_cut: true,
+    Model {
+        // Brother Raster Command Reference v1.02, §§ 2–4 and Appendix A.
+        id: "pt-p710bt",
+        name: "Brother PT-P710BT",
+        family: Family::PtouchRaster,
+        usb: UsbId {
+            vendor: 0x04f9,
+            product: 0x20af,
+        },
+        transports: Transports {
+            usb: Verification::Untested,
+            bluetooth: Some(Verification::Tested),
+        },
+        // SDP Serial Port and byte 4 of a live ESC i S reply.
+        rfcomm_channel: Some(1),
+        status_code: Some(0x76),
+        head_pins: 128,
+        dpi: 180,
+        max_columns: 2000,
+        media: &[
+            tape("3.5", "3.5 mm tape", 4, 24),
+            tape("6", "6 mm tape", 6, 32),
+            tape("9", "9 mm tape", 9, 50),
+            tape("12", "12 mm tape", 12, 70),
+            tape("18", "18 mm tape", 18, 112),
+            tape("24", "24 mm tape", 24, 128),
+        ],
+        features: Features {
+            packbits: true,
+            raster_mode_switch: true,
+            auto_cut: true,
+            page_setup: PageSetup::Explicit,
+        },
     },
-}];
+];
 
 /// Every supported model, in registry order.
 pub fn all() -> &'static [Model] {
@@ -232,6 +315,17 @@ mod tests {
                 assert_eq!(model.media(media.id).ok(), Some(media));
                 assert_eq!(model.media_by_status_width(media.status_width), Some(media));
             }
+        }
+    }
+
+    #[test]
+    fn bluetooth_entries_have_valid_channels() {
+        for model in all() {
+            assert_eq!(
+                model.transports.bluetooth.is_some(),
+                model.rfcomm_channel.is_some()
+            );
+            assert!(model.rfcomm_channel.is_none_or(|c| (1..=30).contains(&c)));
         }
     }
 

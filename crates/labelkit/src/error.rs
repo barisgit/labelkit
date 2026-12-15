@@ -111,11 +111,12 @@ codes! {
     InvalidDate => "invalid_date", Input, "Use a date such as 2026-03-01.";
     Io => "io_failed", Input, "Check the path and its permissions.";
     State => "state_failed", Input, "Check the labelkit state directory; never delete it to force a retry.";
+    BluetoothUnavailable => "bluetooth_unavailable", Device, "Use Linux with a powered Bluetooth adapter and a reachable RFCOMM printer.";
     UsbUnavailable => "usb_unavailable", Device, "Check USB permissions and that the printer is powered on.";
     PrinterSelection => "printer_selection", Device, "Connect exactly one matching printer, or pass --serial. A PT-P700 in P-touch Editor Lite mode does not count: turn Lite off.";
     PrinterLocked => "printer_locked", Device, "Another labelkit process is using the printer; wait for it to finish.";
-    InvalidStatus => "invalid_status", Device, "Check USB and that the printer is in raster mode.";
-    StatusTimeout => "status_timeout", Device, "Check USB and printer power.";
+    InvalidStatus => "invalid_status", Device, "Check the connection and that the printer is in raster mode.";
+    StatusTimeout => "status_timeout", Device, "Check the connection and printer power.";
     UsbNotQuiet => "usb_not_quiet", Device, "Wait for the printer and close other P-touch applications.";
     NotReady => "not_ready", Device, "Inspect the printer: it is busy or reports errors.";
     WrongMedia => "wrong_media", Device, "Load the media the preview was rendered for, or render a new preview.";

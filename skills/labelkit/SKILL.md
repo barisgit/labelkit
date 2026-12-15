@@ -1,10 +1,12 @@
 ---
 name: labelkit
-description: Design, preview, print, and reprint labels on supported label printers (Brother PT-P700) with the labelkit CLI or its Rust, Node, and Python libraries. Use for label artwork on an exact canvas, text/QR labels, print-once job ids and retries, and finding or reprinting past labels.
+description: Design, preview, print, and reprint labels on supported label printers (Brother PT-P700 and PT-P710BT) with the labelkit CLI or its Rust, Node, and Python libraries. Use for label artwork on an exact canvas, text/QR labels, print-once job ids and retries, and finding or reprinting past labels.
 ---
 # labelkit
 
 Run `labelkit --help` and `labelkit <command> --help` for the current contract. Put `--json` (one envelope `{ok, data | error{code, message, hint}}`) and `--serial S` before the command. Every error carries a `hint`: follow it.
+
+USB discovery is the default. For Linux Bluetooth, use `--serial bt:pt-p710bt:AA:BB:CC:DD:EE:FF` with the actual address for status, print and reprint. Pass `--model pt-p710bt` to canvas, text and render: printable bands differ by model. `models` shows verification per transport; only a human-confirmed print counts as `tested`.
 
 ## Design a label
 

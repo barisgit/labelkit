@@ -9,6 +9,11 @@ setup:
 
 # Every required check, as hosted CI runs it
 ci: lint deny test bindings
+    python3 scripts/compatibility.py --check
+
+# Regenerate the README compatibility matrix from the model registry
+compatibility:
+    python3 scripts/compatibility.py
 
 # Format check, Clippy with warnings denied, file-length and suppression gate
 lint:
@@ -51,5 +56,5 @@ hw:
     LABELKIT_HW=1 cargo test -p labelkit-usb --test hardware -- --nocapture
 
 # Regenerate golden protocol sessions from the Python PT-P700 helper
-golden helper="~/.agents/skills/paxia-label-printer/scripts":
-    uv run --script scripts/golden-ptouch.py {{helper}} crates/labelkit/tests/golden
+golden helper:
+    uv run --script scripts/golden-ptouch.py "{{helper}}" crates/labelkit/tests/golden

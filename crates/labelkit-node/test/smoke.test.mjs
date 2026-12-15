@@ -13,6 +13,8 @@ const labelkit = createRequire(import.meta.url)("../index.js");
 
 test("models and canvas come from the registry", () => {
   assert.equal(labelkit.models()[0].id, "pt-p700");
+  const cube = labelkit.models().find((model) => model.id === "pt-p710bt");
+  assert.deepEqual(cube.transports, { usb: "untested", bluetooth: "tested" });
   const canvas = labelkit.canvas("12", 50);
   assert.deepEqual(canvas.pixels, [354, 128]);
   assert.equal(canvas.printable.top, 26);

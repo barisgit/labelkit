@@ -24,7 +24,7 @@ pub struct Cli {
     /// Print one JSON envelope {ok, data | error{code, message, hint}} on stdout.
     #[arg(long, global = true)]
     pub json: bool,
-    /// Select the printer with this USB serial; otherwise exactly one must be connected.
+    /// USB serial or bt:MODEL:AA:BB:CC:DD:EE:FF (Linux). Default: discover one USB printer.
     #[arg(long, global = true, value_name = "S")]
     pub serial: Option<String>,
     #[command(subcommand)]
@@ -33,7 +33,7 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// List supported printer models, their media, and printable bands.
+    /// List supported printer models, transport verification, media, and printable bands.
     #[command(after_help = "Example: labelkit --json models")]
     Models,
     /// Report the exact SVG canvas and printable band for a medium and length.

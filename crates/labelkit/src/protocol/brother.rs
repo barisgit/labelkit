@@ -4,6 +4,7 @@
 //! invalidate and initialize, select PackBits, switch to raster mode, drain stale replies,
 //! set auto-cut, send one raster line per column, then print with feed and cut (`0x1a`).
 
+use crate::models::PageSetup;
 use core::time::Duration;
 
 use crate::{Driver, Error, ErrorCode, Label, Model, Result, Session, Status, StatusKind, Step};
@@ -54,7 +55,7 @@ impl Driver for PtouchRaster {
         let mut initialize = vec![0; 100];
         initialize.extend_from_slice(&[ESC, b'@']);
         let mut steps = vec![Step::Send(initialize)];
-        if features.packbits {
+        if features.packbits && features.page_setup == PageSetup::Legacy {
             steps.push(Step::Send(vec![b'M', 0x02]));
         }
         if features.raster_mode_switch {
@@ -62,11 +63,27 @@ impl Driver for PtouchRaster {
         }
         // Mode-change replies and stale completions must not answer this page.
         steps.push(DRAIN);
-        if features.auto_cut {
-            // Bit 6 is auto-cut; bit 7 (mirror) stays clear.
-            steps.push(Step::Send(vec![ESC, b'i', b'M', 0x40]));
-        }
         let raster = label.raster();
+        if features.page_setup == PageSetup::Explicit {
+            // Brother §2: enable automatic status; validate tape width and give raster count.
+            steps.push(Step::Send(vec![ESC, b'i', b'!', 0]));
+            let mut info = vec![ESC, b'i', b'z', 0x84, 0, label.media().status_width, 0];
+            info.extend_from_slice(&raster.width().to_le_bytes());
+            info.extend_from_slice(&[0, 0]);
+            steps.push(Step::Send(info));
+        }
+        // Bit 6 is auto-cut; bit 7 (mirror) stays clear.
+        let cut = if features.auto_cut { 0x40 } else { 0 };
+        steps.push(Step::Send(vec![ESC, b'i', b'M', cut]));
+        if features.page_setup == PageSetup::Explicit {
+            // Last page (no chaining), 2 mm margins at 180 dpi, then compression.
+            let advanced = if features.auto_cut { 8 } else { 0x18 }; // bit 4: no cutting
+            steps.push(Step::Send(vec![ESC, b'i', b'K', advanced]));
+            steps.push(Step::Send(vec![ESC, b'i', b'd', 14, 0]));
+            if features.packbits {
+                steps.push(Step::Send(vec![b'M', 2]));
+            }
+        }
         steps.extend(
             (0..raster.width()).map(|x| Step::Send(line(&raster.column(x), features.packbits))),
         );
@@ -84,6 +101,15 @@ impl Driver for PtouchRaster {
                 format!(
                     "Printer returned an invalid {}-byte status frame.",
                     frame.len()
+                ),
+            ));
+        }
+        if model.status_code.is_some_and(|code| code != frame[4]) {
+            return Err(Error::new(
+                ErrorCode::ModelMismatch,
+                format!(
+                    "Status model byte {:#04x} does not match {}.",
+                    frame[4], model.name
                 ),
             ));
         }
@@ -193,6 +219,40 @@ mod tests {
         second.extend([0; 12]);
         second.extend([0x08, 0, 0, 1]);
         assert_eq!(lines, vec![first, second]);
+    }
+
+    #[test]
+    fn cube_status_and_page_match_the_device_and_brother_reference() {
+        let model = models::find("pt-p710bt").unwrap();
+        let mut raw = [
+            0x80, 0x20, 0x42, 0x30, 0x76, 0x30, 0, 0, 0, 0, 24, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 1, 8, 0, 0, 0, 0, 0, 0,
+        ];
+        let status = PtouchRaster.decode_status(model, &raw).unwrap();
+        assert!(status.ready());
+        assert_eq!(status.media, Some("24"));
+        raw[4] = 0;
+        assert_eq!(
+            PtouchRaster.decode_status(model, &raw).unwrap_err().code,
+            ErrorCode::ModelMismatch
+        );
+        let mut raster = Raster::new(682, 128);
+        raster.set(0, 0, true);
+        let label = Label::new(model, model.media("24").unwrap(), raster).unwrap();
+        let session = PtouchRaster.print_session(&label);
+        for command in [b"\x1biM\x40", b"\x1biK\x08"] {
+            assert!(session.steps.contains(&Step::Send(command.to_vec())));
+        }
+        assert!(session.steps.iter().any(
+            |s| matches!(s, Step::Send(bytes) if bytes==b"\x1biz\x84\0\x18\0\xaa\x02\0\0\0\0")
+        ));
+        assert_eq!(
+            model.media("12").unwrap().band,
+            crate::Band {
+                top: 29,
+                height: 70
+            }
+        );
     }
 
     #[test]

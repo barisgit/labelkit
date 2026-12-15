@@ -2,15 +2,15 @@
 //! logic or reaches past it.
 //!
 //! Composition only: each function wires the user's journal (`$XDG_STATE_HOME/labelkit/`),
-//! the USB printer, and previews together. The rules live in the crates below; this crate
+//! the selected printer, and previews together. The rules live in the crates below; this crate
 //! re-exports the types callers need from them.
 
 pub use labelkit;
-use labelkit::{Device as _, Error, ErrorCode, LabelInfo, Model, Result, Status, models};
+use labelkit::{Device as _, Error, ErrorCode, LabelInfo, Result, Status};
 use labelkit_jobs::{Archive, JobId, Journal, PrintRequest};
 pub use labelkit_jobs::{HistoryEntry, HistoryQuery, Receipt, State};
 pub use labelkit_render::{FontInfo, Fonts, Preview, Source, render_svg, text};
-use labelkit_usb::{Printer, discover};
+use labelkit_usb::Target;
 use serde::Serialize;
 
 /// How to print.
@@ -61,7 +61,7 @@ pub enum Printed {
 pub struct DeviceStatus {
     /// Model id.
     pub model: &'static str,
-    /// USB serial.
+    /// USB serial or Bluetooth selector.
     pub serial: String,
     /// Idle, error-free, and able to print.
     pub ready: bool,
@@ -89,13 +89,13 @@ pub fn reprint(source: &str, options: &PrintOptions<'_>) -> Result<Printed> {
 
 /// Read the status of the one connected printer (or the one with `serial`) under the lock.
 pub fn status(serial: Option<&str>) -> Result<DeviceStatus> {
-    let model = connected_model(serial)?;
+    let target = Target::select(serial)?;
     Journal::open_default()?.with_device(
-        || Printer::open(model, serial),
+        || target.open(),
         |printer| {
             let status = printer.status()?;
             Ok(DeviceStatus {
-                model: model.id,
+                model: printer.model().id,
                 serial: printer.serial().to_owned(),
                 ready: status.ready(),
                 status,
@@ -152,26 +152,12 @@ fn send(
         archive,
         reprint_of,
     };
-    let receipt = Journal::open_default()?
-        .print_once(request, || Printer::open(label.model(), options.serial))?;
+    let receipt = Journal::open_default()?.print_once(request, || {
+        Target::for_model(label.model(), options.serial)?.open()
+    })?;
     Ok(Printed::Receipt {
         archived: archive.is_some() && !receipt.no_op,
         receipt,
         label: label.info(),
     })
-}
-
-/// The model of the one connected supported printer (or the one with `serial`).
-fn connected_model(serial: Option<&str>) -> Result<&'static Model> {
-    let found: Vec<_> = discover()?
-        .into_iter()
-        .filter(|d| serial.is_none_or(|s| d.serial.as_deref() == Some(s)))
-        .collect();
-    match found.as_slice() {
-        [one] => models::find(one.model),
-        _ => Err(Error::new(
-            ErrorCode::PrinterSelection,
-            format!("Found {} matching printers; expected one.", found.len()),
-        )),
-    }
 }

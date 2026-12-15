@@ -14,6 +14,8 @@ def labelkit(tmp_path, monkeypatch):
 
 def test_models_and_canvas(labelkit):
     assert labelkit.models()[0]["id"] == "pt-p700"
+    cube = next(m for m in labelkit.models() if m["id"] == "pt-p710bt")
+    assert cube["transports"] == {"usb": "untested", "bluetooth": "tested"}
     canvas = labelkit.canvas("12", 50)
     assert canvas["pixels"] == (354, 128)
     assert canvas["printable"]["top"] == 26

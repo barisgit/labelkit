@@ -1,0 +1,4 @@
+acf: 1
+name: labelkit
+version: 0.1.0
+description: Design, preview and print exact labels with the labelkit CLI.

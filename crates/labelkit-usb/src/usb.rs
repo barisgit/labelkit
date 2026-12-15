@@ -53,21 +53,9 @@ impl Printer<UsbTransport> {
     pub fn open(model: &'static Model, serial: Option<&str>) -> Result<Self> {
         let matches: Vec<_> = devices()?
             .into_iter()
-            .filter(|(found, info)| {
-                *found == model && serial.is_none_or(|s| info.serial_number() == Some(s))
-            })
-            .map(|(_, info)| info)
+            .filter(|(_, info)| serial.is_none_or(|s| info.serial_number() == Some(s)))
             .collect();
-        let [info] = matches.as_slice() else {
-            return Err(Error::new(
-                ErrorCode::PrinterSelection,
-                format!(
-                    "Found {} matching {} printers; expected one.",
-                    matches.len(),
-                    model.name
-                ),
-            ));
-        };
+        let info = unique_device(model, &matches)?;
         let device = info.open().wait().map_err(unavailable)?;
         let interface = device
             .detach_and_claim_interface(INTERFACE)
@@ -123,4 +111,46 @@ impl crate::Transport for UsbTransport {
 
 fn unavailable(error: impl std::fmt::Display) -> Error {
     Error::new(ErrorCode::UsbUnavailable, format!("USB: {error}"))
+}
+
+// A preview's model is a constraint, never permission to pick one of several printers.
+fn unique_device<'a, T>(
+    model: &'static Model,
+    matches: &'a [(&'static Model, T)],
+) -> Result<&'a T> {
+    match matches {
+        [(found, info)] if *found == model => Ok(info),
+        [(found, _)] => Err(Error::new(
+            ErrorCode::ModelMismatch,
+            format!("Selected {}, expected {}.", found.name, model.name),
+        )),
+        _ => Err(Error::new(
+            ErrorCode::PrinterSelection,
+            format!(
+                "Found {} matching USB printers; expected one.",
+                matches.len()
+            ),
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn preview_model_does_not_disambiguate_usb() -> Result<()> {
+        let p700 = models::default_model();
+        let cube = models::find("pt-p710bt")?;
+        let devices = [(p700, 1), (cube, 2)];
+        assert_eq!(
+            unique_device(p700, &devices).unwrap_err().code,
+            ErrorCode::PrinterSelection
+        );
+        assert_eq!(
+            unique_device(p700, &devices[1..]).unwrap_err().code,
+            ErrorCode::ModelMismatch
+        );
+        assert_eq!(*unique_device(cube, &devices[1..])?, 2);
+        Ok(())
+    }
 }

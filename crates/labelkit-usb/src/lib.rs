@@ -5,6 +5,10 @@
 //! protocol bytes itself. [`Printer::open`] selects a USB printer by discovery: exactly
 //! one match, or the one with the requested serial.
 
+#[cfg(target_os = "linux")]
+mod bluetooth;
+mod selection;
+pub use selection::Target;
 mod printer;
 mod transport;
 mod usb;

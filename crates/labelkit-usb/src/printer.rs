@@ -47,6 +47,18 @@ impl<T: Transport> Printer<T> {
         }
     }
 
+    pub(crate) fn boxed(self) -> Printer<Box<dyn Transport>>
+    where
+        T: 'static,
+    {
+        Printer {
+            model: self.model,
+            serial: self.serial,
+            transport: Box::new(self.transport),
+            clock: self.clock,
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn with_clock(mut self, clock: impl Clock + Send + 'static) -> Self {
         self.clock = Box::new(clock);

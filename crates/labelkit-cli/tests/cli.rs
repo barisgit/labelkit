@@ -260,3 +260,19 @@ fn journey_3_history_finds_and_reprints_exactly() {
     );
     env.fails(&["history", "--since", "March"], 3, "invalid_date");
 }
+
+#[test]
+fn verification_is_per_transport_and_unsupported_entries_are_absent() {
+    let models = Env::new().ok(&["models"]);
+    assert_eq!(models[0]["transports"], serde_json::json!({"usb":"tested"}));
+    let cube = models
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "pt-p710bt")
+        .unwrap();
+    assert_eq!(
+        cube["transports"],
+        serde_json::json!({"usb":"untested", "bluetooth":"tested"})
+    );
+}
