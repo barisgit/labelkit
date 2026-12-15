@@ -30,10 +30,15 @@
               url = "https://github.com/barisgit/labelkit/releases/download/v${version}/labelkit-${asset.target}";
               inherit (asset) hash;
             };
+            notices = pkgs.fetchurl {
+              url = "https://github.com/barisgit/labelkit/releases/download/v${version}/NOTICES.txt";
+              hash = "sha256-4FVZ/V/x6OZrF2UyBQ1hIfiOvQtdif2ze5E0oZJKCB8=";
+            };
             dontUnpack = true;
             nativeBuildInputs = pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.autoPatchelfHook;
             installPhase = ''
               install -Dm755 "$src" "$out/bin/labelkit"
+              install -Dm644 "$notices" "$out/share/doc/labelkit/NOTICES.txt"
             '';
             doInstallCheck = true;
             installCheckPhase = ''

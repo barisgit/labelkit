@@ -51,12 +51,12 @@ def checksums():
     for name in [f'labelkit-{t}' for t in TARGETS] + ['NOTICES.txt']:
         digest = hashlib.sha256((DIST / name).read_bytes())
         lines.append(f'{digest.hexdigest()}  {name}\n')
-        if name.startswith('labelkit-'):
-            sri = 'sha256-' + base64.b64encode(digest.digest()).decode()
-            pattern = r'(target = "' + name[9:] + r'";\s+hash = ")[^"]+'
-            flake, n = re.subn(pattern, lambda m: m[1] + sri, flake)
-            if n != 1:
-                raise ValueError(f'Missing or duplicate Nix entry for {name}')
+        sri = 'sha256-' + base64.b64encode(digest.digest()).decode()
+        marker = r'/NOTICES\.txt' if name == 'NOTICES.txt' else 'target = "' + name[9:]
+        pattern = '(' + marker + r'";\s+hash = ")[^"]+'
+        flake, n = re.subn(pattern, lambda m: m[1] + sri, flake)
+        if n != 1:
+            raise ValueError(f'Missing or duplicate Nix entry for {name}')
     path.write_text(flake)
     (DIST / 'SHA256SUMS').write_text(''.join(lines))
 
