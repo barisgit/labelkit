@@ -169,3 +169,16 @@ def test_managed_journal_lookups(labelkit):
     with pytest.raises(labelkit.LabelkitError) as error:
         managed.reprint("missing", job_id="new-intent")
     assert error.value.code == "job_not_found"
+
+
+def test_partial_geometry_preserves_prepared_artwork(labelkit):
+    label = labelkit.text("A", "12", model="pt-p710bt")
+    for printer in (labelkit.Printer(), labelkit.ManagedPrinter(dry_run=True)):
+        for art in (label, labelkit.Png(label.png())):
+            assert printer.render(art, tape="12").png() == label.png()
+            assert printer.render(art, model="pt-p710bt").png() == label.png()
+            for args, code in [({"model": "pt-p700"}, "model_conflict"),
+                               ({"tape": "9"}, "media_conflict")]:
+                with pytest.raises(labelkit.LabelkitError) as error:
+                    printer.render(art, **args)
+                assert error.value.code == code

@@ -8,15 +8,15 @@
       assets = {
         aarch64-darwin = {
           target = "aarch64-apple-darwin";
-          hash = "sha256-3QLl9fl7iAQr045i6fnh96Uu9gVwapHJvBx3RAIv0/Y=";
+          hash = "sha256-XCJQLUM6Y9hHrZLRjvx3SQY3t4hYt6mwgbZ2jDrS0MY=";
         };
         aarch64-linux = {
           target = "aarch64-unknown-linux-gnu";
-          hash = "sha256-9Tw1f0wqLwIdZ7f1t9VS0L6dflIXt6FNsurcs4J4ZlE=";
+          hash = "sha256-LFzpGla06vJ16q0sR2Va/4KP+IQszObZ/xEmYMIyjSM=";
         };
         x86_64-linux = {
           target = "x86_64-unknown-linux-gnu";
-          hash = "sha256-mWcgdo/dGNJFKPO6EJDUKDHEKK+gEK8eC2u5FrMGnRU=";
+          hash = "sha256-ADOrPhpnBwtfQUAtPQhTddnQ/8Lkc0un2it5oNB85t8=";
         };
       };
     in {
@@ -32,7 +32,7 @@
             };
             notices = pkgs.fetchurl {
               url = "https://github.com/barisgit/labelkit/releases/download/v${version}/NOTICES.txt";
-              hash = "sha256-4FVZ/V/x6OZrF2UyBQ1hIfiOvQtdif2ze5E0oZJKCB8=";
+              hash = "sha256-13Vdaytu9xNj91sDYF/4324OWHnZvvCoumfje+VPazQ=";
             };
             dontUnpack = true;
             nativeBuildInputs = pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.autoPatchelfHook;

@@ -157,16 +157,28 @@ fn render<'a>(
     model: Option<&str>,
     detect: impl FnOnce(Artwork<'a>) -> ops::labelkit::Result<Label>,
 ) -> ops::labelkit::Result<Label> {
+    if model.is_none() && tape.is_none() {
+        return detect(input);
+    }
+    if let Artwork::Png(bytes) = input {
+        return Label::from_png(bytes, model, tape);
+    }
+    if let Artwork::Ready(label) = &input {
+        let pixels = &label.preview().label;
+        let (model, media) = target(
+            tape.unwrap_or(pixels.media().id),
+            model.or(Some(pixels.model().id)),
+        )?;
+        return input.render(model, media);
+    }
     if let Some(tape) = tape {
         let (model, media) = target(tape, model)?;
         input.render(model, media)
-    } else if model.is_some() {
+    } else {
         Err(ops::labelkit::Error::new(
             ops::labelkit::ErrorCode::Usage,
             "Specify tape for offline rendering with a model.",
         ))
-    } else {
-        detect(input)
     }
 }
 

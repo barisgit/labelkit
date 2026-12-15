@@ -48,7 +48,7 @@ pub(crate) fn fit_text(
         .replace('"', "&quot;")
         .replace('\'', "&apos;");
     let element = format!(
-        r#"<text x="0" y="0" xml:space="preserve" style="font-family:monospace;font-size:100px;font-weight:normal;font-style:normal;text-anchor:start;dominant-baseline:auto;letter-spacing:0;word-spacing:0;stroke:none">{escaped}</text>"#
+        r#"<text x="0" y="0" xml:space="preserve" style="writing-mode:lr-tb;font-family:monospace;font-size:100px;font-weight:normal;font-style:normal;text-anchor:start;dominant-baseline:auto;letter-spacing:0;word-spacing:0;stroke:none">{escaped}</text>"#
     );
     let svg =
         format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">{element}</svg>"#);
@@ -149,7 +149,7 @@ mod tests {
         for (text, wide) in [("Čgj", false), ("Long label & <markup>", true)] {
             let fragment = fit_text(&fonts, text, 20.0, 15.0, 260.0, 50.0).unwrap();
             let svg = format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80" text-anchor="end" font-size="8">{fragment}</svg>"#
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80" writing-mode="tb" text-anchor="end" font-size="8">{fragment}</svg>"#
             );
             let raster = rasterize(&svg, 300, 80, &fonts).unwrap();
             let ink = raster.ink_bounds().unwrap();
