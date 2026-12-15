@@ -62,29 +62,7 @@ impl Journal {
         }
         chain::check(&connection, mode, request)?;
         let mut device = open()?;
-        if request.serial.is_some_and(|s| s != device.serial()) {
-            return Err(Error::new(
-                ErrorCode::PrinterSelection,
-                "Opened printer does not match the selected serial.",
-            ));
-        }
-        if device.model() != request.label.model() {
-            return Err(Error::new(
-                ErrorCode::ModelMismatch,
-                format!(
-                    "The printer is a {}; the label is for {}.",
-                    device.model().name,
-                    request.label.model().name
-                ),
-            ));
-        }
-        if !device.supports_mode(mode) {
-            return Err(Error::new(
-                ErrorCode::InvalidSequence,
-                "The selected printer does not support this print mode.",
-            ));
-        }
-        device.status()?.require_ready(request.label)?;
+        labelkit::preflight(&mut device, request.label, mode, request.serial)?;
         reserve(&mut connection, requests, mode, &digest, device.serial())?;
         let printed = match mode {
             PrintMode::Single => device.print(request.label),

@@ -4,7 +4,7 @@ Label printers as a library: render artwork to the printer's exact raster, print
 
 ## Principle
 
-labelkit owns only what must be exact and durable: the raster, the wire protocol, device status, print-once receipts and history. Design is not its job. Agents write SVG; people use the `text` shortcut. No templates, presets, recipe formats or style DSL in the core.
+labelkit owns only what must be exact and durable: the raster, the wire protocol, device status, print-once receipts and history. Design is not its job. Agents write SVG; people use the `text` shortcut. No template engine, presets, recipe formats or style DSL in the sans-IO core. Optional MiniJinja expansion belongs to `labelkit-render`; designs live in skills or user files.
 
 ## First journeys
 
@@ -69,10 +69,24 @@ The checked-in PT-P700 golden sessions capture the original Python helper’s be
 - Print sends the exact 1-bit pixels, never resized; external PNGs must be single-frame 1-bit at head height.
 - Print requires an idle, error-free device whose loaded tape matches the raster's media; tape mismatch is refused.
 - Receipts: a stable `--job-id` per print intent. A completed id is not printed again; an uncertain id (interrupted, unknown outcome) blocks retries until resolved. Never clear receipts to force a retry.
-- One process prints at a time (lock).
+- One managed process prints at a time per journal (lock).
 - QR: real encoder, integer module size of at least 3 dots, 4-module quiet zone inside the band.
 
 Dropped, because agents do it in SVG: `compose` YAML recipes and text presets. `text` keeps auto-fit with an optional `--qr`.
+
+## Printer ownership
+
+`labelkit-ops::Printer` is the stateless application API, distinct from the transport runner in `labelkit-usb`. Construction is lazy. It never uses the journal, takes no interprocess lock and does not create preview files. Each print is a new intent. The application owns exclusion, persistence and recovery from uncertain sends; never mix uncoordinated writers with a shared managed printer. Only standalone and batch sends are available without the journal.
+
+`ManagedPrinter` retains the lock, print-once semantics, optional history and named chains. The CLI and legacy binding functions use managed behavior. Both paths check destination, device capabilities, readiness and actual stock before sending. Managed direct SVG/template sends resolve geometry from the receipt on replay, or read the printer on a fresh intent. An explicit model or tape is a constraint, never permission to resize reviewed artwork. Dry-run rendering uses offline geometry. Replays compare the ordered raster digest as before; changed pixels conflict. Return original archived labels on a matching replay, or the matching supplied pixels if history was disabled.
+
+`Artwork` accepts a prepared `Label`, PNG, SVG with explicit fonts or one template row. `Label` keeps validated pixels and source together, preserves imported PNG bytes, and encodes new PNGs lazily for history or explicit access. `PrintResult` holds ordered labels, a single-label accessor only for one page, and a receipt only for managed non-dry sends. Python and Node expose the same split. The Rust API no longer accepts independently supplied preview and PNG pairs.
+
+## Adaptive SVG
+
+`Template::new` compiles trusted local MiniJinja against one model, medium, length and font set. Each `render` accepts one JSON object. The context reserves `canvas` (width, height, view_box), `printable` (top, height), `tape.mm`, `dpi` and `fit_text(text, x, y, width, height)`. The helper centers one escaped line by measuring shaped ink in the default font. Undefined values fail; interpolation auto-escapes XML. No template loader or device access. Validate expanded SVG with the normal policy and requested column count. Store expanded source and pixels, not a dependency on template files.
+
+CLI template mode is selected by `.j2`, `--length-mm`, `--data` or repeatable `--var NAME=VALUE`. Default length 50 mm, bundled font unless explicitly supplied. Single JSON objects produce one preview. JSON arrays and header CSV (strings) produce 1–1000 ordered previews in a new directory, validating all rows before publishing files. Rendering never implies printing.
 
 ## Multiple labels
 
@@ -82,11 +96,11 @@ Dropped, because agents do it in SVG: `compose` YAML recipes and text presets. `
 
 ## New: history
 
-Every completed print archives what is needed to reproduce it: the exact raster PNG, the source SVG and font names when given, model, media, job id, time and outcome. `history` lists and searches by text and date; `reprint <job-id> --job-id <new-id>` prints the archived raster again as a new intent. History lives in the user's state directory (`$XDG_STATE_HOME/labelkit/`), can be disabled per print (`--no-history`), and never leaves the machine.
+Every completed print archives what is needed to reproduce it: the exact raster PNG, the source SVG and font names when given, model, media, job id, time and outcome. `history` lists and searches by text and date; `export JOB --page N --output PATH` copies the original archived PNG offline without overwriting (default page 1); `reprint <job-id> --job-id <new-id>` prints the archived raster again as a new intent. History lives in the user's state directory (`$XDG_STATE_HOME/labelkit/`), can be disabled per print (`--no-history`), and never leaves the machine.
 
 ## CLI contract
 
-`labelkit [--json] [--serial S] <command>`. Commands: `models`, `canvas`, `render` (SVG), `text`, `status`, `print`, `batch`, `finish`, `confirm-cut`, `job`, `history`, `reprint`. With `--json` every command prints one envelope `{ok, data | error{code, message}}`; error codes come from one registry and map to fixed exit codes. Offline commands (`models`, `canvas`, `render`, `text`, `history`) never open a printer. `print --dry-run` validates without a device.
+`labelkit [--json] [--serial S] <command>`. Commands: `models`, `canvas`, `render` (SVG), `text`, `status`, `print` (PNG, SVG or single template row), `batch`, `finish`, `confirm-cut`, `job`, `history`, `export`, `reprint`. With `--json` every command prints one envelope `{ok, data | error{code, message}}`; error codes come from one registry and map to fixed exit codes. Offline commands (`models`, `canvas`, `render`, `text`, `history`, `export`) never open a printer. `print --dry-run` validates without a device.
 
 ## Engineering
 

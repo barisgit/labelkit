@@ -65,3 +65,35 @@ pub trait Device {
         ))
     }
 }
+
+/// Verify destination, mode, readiness and actual tape immediately before sending.
+pub fn preflight(
+    device: &mut impl Device,
+    label: &Label,
+    mode: PrintMode<'_>,
+    serial: Option<&str>,
+) -> Result<()> {
+    if serial.is_some_and(|s| s != device.serial()) {
+        return Err(Error::new(
+            ErrorCode::PrinterSelection,
+            "Opened printer does not match the selected serial.",
+        ));
+    }
+    if device.model() != label.model() {
+        return Err(Error::new(
+            ErrorCode::ModelMismatch,
+            format!(
+                "The printer is a {}; the label is for {}.",
+                device.model().name,
+                label.model().name
+            ),
+        ));
+    }
+    if !device.supports_mode(mode) {
+        return Err(Error::new(
+            ErrorCode::InvalidSequence,
+            "The selected printer does not support this print mode.",
+        ));
+    }
+    device.status()?.require_ready(label)
+}

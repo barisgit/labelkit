@@ -19,7 +19,7 @@ mod raster;
 mod status;
 
 pub use canvas::Canvas;
-pub use device::{Device, PrintMode, validate_pages};
+pub use device::{Device, PrintMode, preflight, validate_pages};
 pub use error::{Error, ErrorCode, ErrorKind, Result};
 pub use label::{Label, LabelInfo};
 pub use models::{Band, Features, Media, Model};

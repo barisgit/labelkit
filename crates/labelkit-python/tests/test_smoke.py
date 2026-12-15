@@ -7,9 +7,16 @@ import pytest
 def labelkit(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    import labelkit
+    import labelkit_print as labelkit
 
     return labelkit
+
+
+def test_public_types_use_package_namespace(labelkit):
+    for name in labelkit.__all__:
+        item = getattr(labelkit, name)
+        if isinstance(item, type):
+            assert item.__module__ == "labelkit_print"
 
 
 def test_models_and_canvas(labelkit):
@@ -90,3 +97,88 @@ def test_errors_carry_code_and_hint(labelkit):
         labelkit.job("never-printed")
     assert error.value.code == "job_not_found"
     assert labelkit.history("nothing") == []
+
+
+def test_template_and_export(labelkit):
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="{{ canvas.view_box }}">{{ fit_text(name,0,printable.top,canvas.width,printable.height) }}</svg>'
+    assert len(labelkit.render_template(svg, '9', 50, {'name': 'A&B'}).png()) > 100
+    with pytest.raises(labelkit.LabelkitError) as error:
+        labelkit.render_template(svg, '9', 50, {})
+    assert error.value.code == 'invalid_template'
+    with pytest.raises(labelkit.LabelkitError):
+        labelkit.export_png('absent-template-job')
+
+
+def test_printers_accept_prepared_labels_without_png_plumbing(labelkit, tmp_path):
+    printer = labelkit.Printer(serial="offline-serial")
+    assert not hasattr(printer, "history")
+    managed = labelkit.ManagedPrinter(serial="offline-serial", dry_run=True)
+    label = labelkit.text("Ready", "12")
+    assert isinstance(label, labelkit.Label)
+    result = managed.print(label, job_id="ready")
+    assert isinstance(result, labelkit.PrintResult)
+    assert result.label is result.labels[0]
+    assert result.label.png() == label.png()
+    assert result.receipt is None
+    assert result.outcome["dry_run"] is True
+    batch = managed.print_pages([label, labelkit.text("Second", "12")], job_id="pair")
+    assert len(batch.labels) == 2
+    assert batch.label is None
+    assert batch.labels[1].source()["text"] == "Second"
+    assert not (tmp_path / "state" / "labelkit").exists()
+
+
+def test_direct_artwork_and_offline_render(labelkit, tmp_path):
+    path = tmp_path / "serial.svg"
+    path.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="{{ canvas.view_box }}">'
+        '{{ fit_text(name,0,printable.top,canvas.width,printable.height) }}</svg>',
+        encoding="utf-8",
+    )
+    template = labelkit.Template.load(path, 50, {"name": "A&B"})
+    managed = labelkit.ManagedPrinter(dry_run=True)
+    printer = labelkit.Printer()
+    direct = managed.print(template, job_id="template", tape="12")
+    assert direct.label.source()["text"] == "A&B"
+    assert direct.label.png() == printer.render(template, tape="12").png()
+    assert managed.render(template, job_id="template", tape="9").info()["media"] == "9"
+    assert printer.render(direct.label).png() == direct.label.png()
+    assert managed.render(direct.label).png() == direct.label.png()
+
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 354 128">'
+           '<rect x="30" y="40" width="40" height="40"/></svg>')
+    rendered = managed.print(labelkit.Svg(svg), job_id="svg", tape="12").label
+    assert rendered.svg() == svg
+    loaded = managed.print(labelkit.Png(rendered.png()), job_id="png").label
+    assert loaded.save(tmp_path / "exact.png").read_bytes() == rendered.png()
+    with pytest.raises(labelkit.LabelkitError) as error:
+        managed.print(template, job_id="missing-tape")
+    assert error.value.code == "media_required"
+    with pytest.raises(labelkit.LabelkitError) as error:
+        managed.print(rendered, job_id="different-tape", tape="9")
+    assert error.value.code == "media_conflict"
+    assert not (tmp_path / "state" / "labelkit").exists()
+
+
+def test_managed_journal_lookups(labelkit):
+    managed = labelkit.ManagedPrinter(dry_run=True)
+    assert managed.history("missing") == []
+    with pytest.raises(labelkit.LabelkitError) as error:
+        managed.job("missing")
+    assert error.value.code == "job_not_found"
+    with pytest.raises(labelkit.LabelkitError) as error:
+        managed.reprint("missing", job_id="new-intent")
+    assert error.value.code == "job_not_found"
+
+
+def test_partial_geometry_preserves_prepared_artwork(labelkit):
+    label = labelkit.text("A", "12", model="pt-p710bt")
+    for printer in (labelkit.Printer(), labelkit.ManagedPrinter(dry_run=True)):
+        for art in (label, labelkit.Png(label.png())):
+            assert printer.render(art, tape="12").png() == label.png()
+            assert printer.render(art, model="pt-p710bt").png() == label.png()
+            for args, code in [({"model": "pt-p700"}, "model_conflict"),
+                               ({"tape": "9"}, "media_conflict")]:
+                with pytest.raises(labelkit.LabelkitError) as error:
+                    printer.render(art, **args)
+                assert error.value.code == code

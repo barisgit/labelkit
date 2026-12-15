@@ -9,6 +9,7 @@ repository.workspace = true
 [dependencies]
 cssparser.workspace = true
 labelkit.workspace = true
+minijinja.workspace = true
 png.workspace = true
 qrcode.workspace = true
 resvg.workspace = true

@@ -11,17 +11,22 @@ name = "labelkit"
 path = "src/main.rs"
 
 [dependencies]
+csv.workspace = true
 clap.workspace = true
 labelkit-ops.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+tempfile.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_vendor = "apple"))'.dependencies]
+rustix.workspace = true
 
 [dev-dependencies]
 assert_cmd.workspace = true
 labelkit.workspace = true
 labelkit-jobs.workspace = true
 labelkit-render.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

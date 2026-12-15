@@ -83,7 +83,7 @@ codes! {
     Usage => "usage", Usage, "Run labelkit --help or labelkit <command> --help.";
     UnknownModel => "unknown_model", Input, "Run labelkit models for the supported model ids.";
     UnknownMedia => "unknown_media", Input, "Run labelkit models for the media each model supports.";
-    MediaRequired => "media_required", Input, "Pass --tape; the PNG carries no labelkit media metadata.";
+    MediaRequired => "media_required", Input, "Pass --tape for offline artwork or check that the printer reports loaded media.";
     MediaConflict => "media_conflict", Input, "Omit --tape or render again for the intended media.";
     ModelConflict => "model_conflict", Input, "Omit --model or render again for the intended model.";
     InvalidLength => "invalid_length", Input, "Run labelkit canvas for the supported length range.";
@@ -92,6 +92,7 @@ codes! {
     TransparentImage => "transparent_image", Input, "Flatten the design onto white and preview that opaque PNG.";
     BlankLabel => "blank_label", Input, "Draw something inside the printable band.";
     InkOutsideBand => "ink_outside_band", Input, "Keep ink inside the printable band reported by labelkit canvas.";
+    InvalidTemplate => "invalid_template", Input, "Check template syntax, variable names, data, and label geometry.";
     InvalidSvg => "invalid_svg", Input, "Run labelkit canvas for the exact viewBox and band.";
     ExternalResource => "external_resource", Input, "Inline everything; href and url() may only point to #ids in the same SVG.";
     UnsupportedSvg => "unsupported_svg", Input, "Remove scripts, foreign content, and animation.";

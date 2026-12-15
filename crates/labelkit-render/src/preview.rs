@@ -61,15 +61,18 @@ impl Preview {
     /// `preview-*.png` is created in `$XDG_CACHE_HOME/labelkit/previews` (default
     /// `~/.cache`). Existing files are never overwritten.
     pub fn save(&self, output: Option<&Path>) -> Result<PathBuf> {
-        let bytes = self.to_png();
-        let path = if let Some(path) = output {
-            write_new(path, &bytes)?
-        } else {
-            let directory = previews_dir(std::env::var_os("XDG_CACHE_HOME"), std::env::home_dir())?;
-            write_in(&directory, &bytes)?
-        };
-        fs::canonicalize(&path).map_err(|error| io_error(&path, &error))
+        save_bytes(&self.to_png(), output)
     }
+}
+
+pub(crate) fn save_bytes(bytes: &[u8], output: Option<&Path>) -> Result<PathBuf> {
+    let path = if let Some(path) = output {
+        write_new(path, bytes)?
+    } else {
+        let directory = previews_dir(std::env::var_os("XDG_CACHE_HOME"), std::env::home_dir())?;
+        write_in(&directory, bytes)?
+    };
+    fs::canonicalize(&path).map_err(|error| io_error(&path, &error))
 }
 
 fn previews_dir(xdg_cache: Option<OsString>, home: Option<PathBuf>) -> Result<PathBuf> {
