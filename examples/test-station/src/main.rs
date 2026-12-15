@@ -57,5 +57,11 @@ fn label(serial: &str, dry_run: bool) -> Result<String> {
             format!("{serial} was already printed")
         }
         Printed::Receipt { .. } => format!("printed {serial}"),
+        Printed::Sequence { .. } => {
+            return Err(labelkit_ops::labelkit::Error::new(
+                labelkit_ops::labelkit::ErrorCode::Internal,
+                "Unexpected sequence for one test-station label.",
+            ));
+        }
     })
 }

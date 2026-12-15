@@ -105,6 +105,76 @@ fn print_sends_exactly_the_driver_session_and_waits_for_completion() {
 }
 
 #[test]
+fn each_batch_page_waits_for_completion_before_any_next_page_bytes() {
+    let mut replies = [
+        (b"\x0c", frame(6, 24, 0)),
+        (b"\x0c", frame(1, 24, 0)),
+        (b"\x0c", frame(6, 24, 0)),
+        (b"\x1a", frame(6, 24, 0)),
+        (b"\x1a", frame(1, 24, 0)),
+    ]
+    .into_iter();
+    let read = Rc::new(Cell::new(0));
+    let read_in_transport = Rc::clone(&read);
+    let (mut printer, _) = printer(Box::new(move |writes, _| {
+        let last = writes.last().unwrap().as_slice();
+        if !matches!(last, b"\x0c" | b"\x1a") {
+            return None;
+        }
+        let (expected, reply) = replies.next().unwrap();
+        assert_eq!(last, expected);
+        read_in_transport.set(read_in_transport.get() + 1);
+        Some(reply)
+    }));
+    let page = label();
+    printer
+        .print_pages(&[&page, &page], PrintMode::Batch)
+        .unwrap();
+    assert_eq!(read.get(), 5);
+}
+
+#[test]
+fn batch_stops_at_the_first_page_that_reports_an_error() {
+    let (mut printer, _) = printer(Box::new(|writes, _| {
+        (writes.last().map(Vec::as_slice) == Some(b"\x0c")).then(|| frame(2, 24, 0))
+    }));
+    let page = label();
+    let error = printer
+        .print_pages(&[&page, &page], PrintMode::Batch)
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::PrinterError);
+    assert_eq!(printer.transport.writes.last().unwrap(), b"\x0c");
+    assert_eq!(
+        printer
+            .transport
+            .writes
+            .iter()
+            .filter(|packet| packet.starts_with(b"G"))
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn invalid_pages_are_rejected_before_usb_writes() {
+    let (mut printer, _) = printer(Box::new(|_, _| unreachable!()));
+    assert_eq!(
+        printer.print_pages(&[], PrintMode::Batch).unwrap_err().code,
+        ErrorCode::InvalidSequence
+    );
+    let cube = models::find("pt-p710bt").unwrap();
+    let other = Label::new(cube, cube.media("24").unwrap(), label().raster().clone()).unwrap();
+    assert_eq!(
+        printer
+            .print_pages(&[&other], PrintMode::Finish("chain"))
+            .unwrap_err()
+            .code,
+        ErrorCode::ModelMismatch
+    );
+    assert_eq!(printer.transport.writes, [] as [Vec<u8>; 0]);
+}
+
+#[test]
 fn a_stale_completion_cannot_hide_the_current_jobs_error() {
     let mut stale = vec![frame(1, 24, 0), Vec::new(), frame(1, 24, 0)].into_iter();
     let (mut printer, _) = printer(Box::new(move |writes: &[Vec<u8>], _| {

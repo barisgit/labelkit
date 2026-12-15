@@ -707,7 +707,7 @@ dependencies = [
 
 [[package]]
 name = "labelkit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "png",
  "serde",
@@ -717,7 +717,7 @@ dependencies = [
 
 [[package]]
 name = "labelkit-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -732,18 +732,19 @@ dependencies = [
 
 [[package]]
 name = "labelkit-jobs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "labelkit",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 
 [[package]]
 name = "labelkit-node"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "labelkit-ops",
  "napi",
@@ -755,7 +756,7 @@ dependencies = [
 
 [[package]]
 name = "labelkit-ops"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "labelkit",
  "labelkit-jobs",
@@ -767,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "labelkit-python"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "labelkit-ops",
  "pyo3",
@@ -777,7 +778,7 @@ dependencies = [
 
 [[package]]
 name = "labelkit-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cssparser",
  "labelkit",
@@ -794,7 +795,7 @@ dependencies = [
 
 [[package]]
 name = "labelkit-usb"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bluer",
  "labelkit",
@@ -1601,7 +1602,7 @@ checksum = "8f50febec83f5ee1df3015341d8bd429f2d1cc62bcba7ea2076759d315084683"
 
 [[package]]
 name = "test-station"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "labelkit-ops",
  "tempfile",

@@ -6,6 +6,7 @@
 //! intent is committed before the first byte reaches the printer. This crate never
 //! renders and never opens a device itself; callers pass a function that opens one.
 
+mod chain;
 mod history;
 mod job_id;
 mod journal;

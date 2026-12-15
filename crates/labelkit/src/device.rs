@@ -1,6 +1,38 @@
 //! The seam through which a connected printer is driven.
 
-use crate::{Label, Model, Result, Status};
+use crate::{Error, ErrorCode, Label, Model, Result, Status};
+
+/// How the printer should feed tape at the end of this intent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrintMode<'a> {
+    /// One standalone label.
+    Single,
+    /// Cut between pages, feed at the end of the last one.
+    Batch,
+    /// Keep the last label in the printer for the next job in this chain.
+    Chain(&'a str),
+    /// Print one last label, then feed and cut the chain.
+    Finish(&'a str),
+}
+
+/// Require one model, one tape and the right number of pages, also for offline previews.
+pub fn validate_pages(labels: &[&Label], mode: PrintMode<'_>) -> Result<()> {
+    let valid_count = match mode {
+        PrintMode::Batch => labels.len() >= 2,
+        _ => labels.len() == 1,
+    };
+    if !valid_count
+        || labels
+            .windows(2)
+            .any(|p| p[0].model() != p[1].model() || p[0].media() != p[1].media())
+    {
+        return Err(Error::new(
+            ErrorCode::InvalidSequence,
+            "Use at least two pages for a batch, one otherwise, all for the same model and tape.",
+        ));
+    }
+    Ok(())
+}
 
 /// A connected printer: a model, a driver, and a transport behind one interface.
 ///
@@ -16,4 +48,15 @@ pub trait Device {
     /// Send one label and return only after the printer explicitly reports completion.
     /// Never retries: any error after the first byte leaves the outcome unknown.
     fn print(&mut self, label: &Label) -> Result<()>;
+    /// Execute an ordered intent. Never emulate a batch with standalone prints.
+    fn print_pages(&mut self, labels: &[&Label], mode: PrintMode<'_>) -> Result<()> {
+        validate_pages(labels, mode)?;
+        if mode == PrintMode::Single {
+            return self.print(labels[0]);
+        }
+        Err(Error::new(
+            ErrorCode::InvalidSequence,
+            "This device does not support page sequences.",
+        ))
+    }
 }

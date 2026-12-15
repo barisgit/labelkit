@@ -14,7 +14,7 @@ labelkit owns only what must be exact and durable: the raster, the wire protocol
 4. A Rust program (a test station) links the crates and prints a serial + QR label after a passing test, with no CLI or Python involved.
 5. Node and Python programs do the same through the bindings.
 
-Out of scope for v1: network transports and non-Linux Bluetooth, Windows, firmware chaining or per-label automatic cuts, a GUI.
+Out of scope for v1: network transports and non-Linux Bluetooth, Windows, a GUI.
 
 ## Architecture
 
@@ -74,13 +74,19 @@ The checked-in PT-P700 golden sessions capture the original Python helper’s be
 
 Dropped, because agents do it in SVG: `compose` YAML recipes and text presets. `text` keeps auto-fit with an optional `--qr`.
 
+## Multiple labels
+
+- `batch` is one ordered intent of at least two labels of the same model and tape. Initialize once; request auto-cut per page, await completion before sending the next, feed on the last. Reserve all pages and one receipt before sending. A partial batch is uncertain; never automatically retry it. Search any page, reprint the whole completed batch in order.
+- `print --chain ID` sends one real page now, without final feed/cut. `finish PNG --chain ID` sends the last real page with feed/cut. Use the same explicit serial, model, tape, chain name and journal, but a distinct job id for each step. A durable reservation excludes unrelated sends until successful finish. If no page remains, the operator feeds and cuts manually, then `confirm-cut --chain ID --last-job JOB` releases that exact tail without changing any receipt. An uncertain tail blocks subsequent steps until manual reconciliation.
+- Replays compare the mode, chain name and ordered content, and preserve legacy single-page digests. Dry runs validate inputs, not live chain state. A chain is coordination within one journal, not authentication or a lock against other software.
+
 ## New: history
 
 Every completed print archives what is needed to reproduce it: the exact raster PNG, the source SVG and font names when given, model, media, job id, time and outcome. `history` lists and searches by text and date; `reprint <job-id> --job-id <new-id>` prints the archived raster again as a new intent. History lives in the user's state directory (`$XDG_STATE_HOME/labelkit/`), can be disabled per print (`--no-history`), and never leaves the machine.
 
 ## CLI contract
 
-`labelkit [--json] [--serial S] <command>`. Commands: `models`, `canvas`, `render` (SVG), `text`, `status`, `print`, `job`, `history`, `reprint`. With `--json` every command prints one envelope `{ok, data | error{code, message}}`; error codes come from one registry and map to fixed exit codes. Offline commands (`models`, `canvas`, `render`, `text`, `history`) never open a printer. `print --dry-run` validates without a device.
+`labelkit [--json] [--serial S] <command>`. Commands: `models`, `canvas`, `render` (SVG), `text`, `status`, `print`, `batch`, `finish`, `confirm-cut`, `job`, `history`, `reprint`. With `--json` every command prints one envelope `{ok, data | error{code, message}}`; error codes come from one registry and map to fixed exit codes. Offline commands (`models`, `canvas`, `render`, `text`, `history`) never open a printer. `print --dry-run` validates without a device.
 
 ## Engineering
 

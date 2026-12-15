@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "labelkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Label printers as a library: exact rasters, print-once receipts, history."
 license = "MIT OR Apache-2.0"
 requires-python = ">=3.10"

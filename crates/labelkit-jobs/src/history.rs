@@ -1,7 +1,7 @@
 //! The archive that can reproduce any printed label.
 
 use labelkit::{Error, ErrorCode, Result};
-use rusqlite::{OptionalExtension as _, Row, Transaction, params};
+use rusqlite::{Row, Transaction, params};
 use serde::Serialize;
 
 use crate::journal::state;
@@ -73,11 +73,16 @@ pub struct Archived {
     pub svg: Option<String>,
 }
 
-const SELECT: &str = "SELECT r.id, h.text, h.qr, h.fonts, r.model, r.media, r.digest, r.state, \
-     r.created_at, r.reprint_of, h.svg, h.png FROM history h JOIN receipts r ON r.id = h.job_id";
+// A v1 reader must never mistake page zero for a complete standalone job.
+const SELECT: &str = "WITH pages AS NOT MATERIALIZED (
+    SELECT job_id, 0 AS page, text, qr, fonts, svg, png FROM history
+    UNION ALL
+    SELECT job_id, page, text, qr, fonts, svg, png FROM batch_pages
+    ) SELECT r.id, h.text, h.qr, h.fonts, r.model, r.media, r.digest, r.state, \
+     r.created_at, r.reprint_of, h.svg, h.png FROM pages h JOIN receipts r ON r.id = h.job_id";
 
 impl Journal {
-    /// Search history, newest first.
+    /// Search history, newest first. Each job appears once, with its first matching page.
     pub fn history(&self, query: &HistoryQuery) -> Result<Vec<HistoryEntry>> {
         let since = query.since.as_deref().map(day).transpose()?;
         let until = query.until.as_deref().map(day).transpose()?;
@@ -89,8 +94,9 @@ impl Journal {
         let connection = self.connect()?;
         let mut statement = connection
             .prepare(&format!(
-                "{SELECT} WHERE (?1 IS NULL OR h.text LIKE ?1 ESCAPE '\\' \
-                 OR h.qr LIKE ?1 ESCAPE '\\' OR r.id LIKE ?1 ESCAPE '\\') \
+                "{SELECT} WHERE (h.job_id, h.page) IN (SELECT job_id, min(page) FROM pages \
+                 WHERE ?1 IS NULL OR text LIKE ?1 ESCAPE '\\' OR qr LIKE ?1 ESCAPE '\\' \
+                 OR job_id LIKE ?1 ESCAPE '\\' GROUP BY job_id) \
                  AND (?2 IS NULL OR r.created_at >= ?2) \
                  AND (?3 IS NULL OR r.created_at < date(?3, '+1 day')) \
                  ORDER BY r.created_at DESC, r.rowid DESC LIMIT ?4"
@@ -104,46 +110,68 @@ impl Journal {
         rows.collect::<rusqlite::Result<_>>().map_err(state)
     }
 
-    /// The archived print for a job id.
+    /// Return a single archived label. Never silently truncate a batch.
     pub fn archived(&self, job_id: &JobId) -> Result<Archived> {
-        self.connect()?
-            .query_row(
-                &format!("{SELECT} WHERE r.id = ?1"),
-                [job_id.as_str()],
-                |row| {
-                    let (entry, svg) = entry(row)?;
-                    Ok(Archived {
-                        entry,
-                        png: row.get(11)?,
-                        svg,
-                    })
-                },
-            )
-            .optional()
-            .map_err(state)?
-            .ok_or_else(|| {
-                Error::new(
-                    ErrorCode::JobNotFound,
-                    format!("No history entry for job {job_id}."),
-                )
+        let mut pages = self.archived_pages(job_id)?;
+        if pages.len() != 1 {
+            return Err(Error::new(
+                ErrorCode::InvalidSequence,
+                format!("Job {job_id} is a batch; use archived_pages for all pages."),
+            ));
+        }
+        Ok(pages.remove(0))
+    }
+
+    /// All archived pages for one print intent, in print order.
+    pub fn archived_pages(&self, job_id: &JobId) -> Result<Vec<Archived>> {
+        let connection = self.connect()?;
+        let mut statement = connection
+            .prepare(&format!("{SELECT} WHERE r.id = ?1 ORDER BY h.page"))
+            .map_err(state)?;
+        let pages = statement
+            .query_map([job_id.as_str()], |row| {
+                let (entry, svg) = entry(row)?;
+                Ok(Archived {
+                    entry,
+                    png: row.get(11)?,
+                    svg,
+                })
             })
+            .map_err(state)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(state)?;
+        if pages.is_empty() {
+            return Err(Error::new(
+                ErrorCode::JobNotFound,
+                format!("No history entry for job {job_id}."),
+            ));
+        }
+        Ok(pages)
     }
 }
 
-pub(crate) fn insert(tx: &Transaction<'_>, job_id: &JobId, archive: &Archive<'_>) -> Result<()> {
+pub(crate) fn insert(
+    tx: &Transaction<'_>,
+    job_id: &JobId,
+    page: Option<i64>,
+    archive: &Archive<'_>,
+) -> Result<()> {
     let fonts = serde_json::to_string(archive.fonts)
         .map_err(|e| Error::new(ErrorCode::Internal, e.to_string()))?;
-    tx.execute(
-        "INSERT INTO history (job_id, text, qr, fonts, svg, png) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![
-            job_id.as_str(),
-            archive.text,
-            archive.qr,
-            fonts,
-            archive.svg,
-            archive.png
-        ],
-    )
+    let Archive {
+        text, qr, svg, png, ..
+    } = *archive;
+    match page {
+        Some(index) => tx.execute(
+            "INSERT INTO batch_pages (job_id, page, text, qr, fonts, svg, png)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![job_id.as_str(), index, text, qr, fonts, svg, png],
+        ),
+        None => tx.execute(
+            "INSERT INTO history (job_id, text, qr, fonts, svg, png) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![job_id.as_str(), text, qr, fonts, svg, png],
+        ),
+    }
     .map_err(state)?;
     Ok(())
 }

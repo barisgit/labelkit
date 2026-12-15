@@ -18,7 +18,9 @@ USB discovery is the default. For Linux Bluetooth, use `--serial bt:pt-p710bt:AA
 
 For QR in your own SVG, use a real encoder, integer module size of at least 3 dots on whole-dot coordinates, and a 4-module quiet zone inside the band. Decode the final PNG in software; a physical scan is still the real check.
 
-Several labels: one SVG strip printed as one job wastes less tape than one job per label.
+For multiple labels, check `labelkit --help` first (v0.1.0 has no batch or chain). Use one SVG strip for manual separation. For separate cuts use `batch a.png b.png --job-id ID`: one ordered intent, one tape, one receipt. A partial batch may have printed; never resubmit automatically.
+
+For unknown future labels use `--serial S print a.png --chain NAME --job-id A`, then the same serial and chain with fresh IDs for new labels. `finish last.png --chain NAME --job-id Z` prints the last real label with final feed and cut. Without another label, have the user manually feed and cut before `confirm-cut --chain NAME --last-job ID`. Keep one journal and upgraded clients; do not interrupt a colleague’s chain.
 
 ## Print
 

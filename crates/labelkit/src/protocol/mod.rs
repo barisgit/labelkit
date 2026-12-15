@@ -4,7 +4,7 @@ pub mod brother;
 
 use core::time::Duration;
 
-use crate::{Label, Model, Result, Status};
+use crate::{Error, ErrorCode, Label, Model, PrintMode, Result, Status, validate_pages};
 
 /// A protocol family's encoder and decoder. Implementations do no I/O.
 pub trait Driver: Send + Sync {
@@ -14,6 +14,17 @@ pub trait Driver: Send + Sync {
     fn status_session(&self, model: &Model) -> Session;
     /// The session that prints one label and awaits its completion.
     fn print_session(&self, label: &Label) -> Session;
+    /// The session for an ordered print intent, awaiting completion of each page.
+    fn print_pages_session(&self, labels: &[&Label], mode: PrintMode<'_>) -> Result<Session> {
+        validate_pages(labels, mode)?;
+        if mode == PrintMode::Single {
+            return Ok(self.print_session(labels[0]));
+        }
+        Err(Error::new(
+            ErrorCode::InvalidSequence,
+            "This protocol does not support page sequences.",
+        ))
+    }
     /// Decode one status frame for `model`.
     fn decode_status(&self, model: &'static Model, frame: &[u8]) -> Result<Status>;
 }
@@ -42,8 +53,10 @@ pub enum Step {
         /// Upper bound.
         limit: Duration,
     },
-    /// Read frames until the printer reports completion; an error frame fails the print.
+    /// Read frames until the printer reports page completion; an error frame fails the print.
     AwaitCompletion {
+        /// Require a subsequent receive-ready phase before sending another page.
+        wait_ready: bool,
         /// Upper bound; exceeding it leaves the outcome unknown.
         limit: Duration,
     },

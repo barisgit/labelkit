@@ -7,7 +7,10 @@
 use crate::models::PageSetup;
 use core::time::Duration;
 
-use crate::{Driver, Error, ErrorCode, Label, Model, Result, Session, Status, StatusKind, Step};
+use crate::{
+    Driver, Error, ErrorCode, Label, Model, PrintMode, Result, Session, Status, StatusKind, Step,
+    validate_pages,
+};
 
 /// The P-touch raster driver.
 #[derive(Clone, Copy, Debug, Default)]
@@ -51,47 +54,18 @@ impl Driver for PtouchRaster {
     }
 
     fn print_session(&self, label: &Label) -> Session {
-        let features = label.model().features;
-        let mut initialize = vec![0; 100];
-        initialize.extend_from_slice(&[ESC, b'@']);
-        let mut steps = vec![Step::Send(initialize)];
-        if features.packbits && features.page_setup == PageSetup::Legacy {
-            steps.push(Step::Send(vec![b'M', 0x02]));
+        print_job(&[label], PrintMode::Single)
+    }
+
+    fn print_pages_session(&self, labels: &[&Label], mode: PrintMode<'_>) -> Result<Session> {
+        validate_pages(labels, mode)?;
+        if mode != PrintMode::Single && !labels[0].model().features.auto_cut {
+            return Err(Error::new(
+                ErrorCode::InvalidSequence,
+                "Page sequences require an automatic cutter.",
+            ));
         }
-        if features.raster_mode_switch {
-            steps.push(Step::Send(vec![ESC, b'i', b'a', 0x01]));
-        }
-        // Mode-change replies and stale completions must not answer this page.
-        steps.push(DRAIN);
-        let raster = label.raster();
-        if features.page_setup == PageSetup::Explicit {
-            // Brother §2: enable automatic status; validate tape width and give raster count.
-            steps.push(Step::Send(vec![ESC, b'i', b'!', 0]));
-            let mut info = vec![ESC, b'i', b'z', 0x84, 0, label.media().status_width, 0];
-            info.extend_from_slice(&raster.width().to_le_bytes());
-            info.extend_from_slice(&[0, 0]);
-            steps.push(Step::Send(info));
-        }
-        // Bit 6 is auto-cut; bit 7 (mirror) stays clear.
-        let cut = if features.auto_cut { 0x40 } else { 0 };
-        steps.push(Step::Send(vec![ESC, b'i', b'M', cut]));
-        if features.page_setup == PageSetup::Explicit {
-            // Last page (no chaining), 2 mm margins at 180 dpi, then compression.
-            let advanced = if features.auto_cut { 8 } else { 0x18 }; // bit 4: no cutting
-            steps.push(Step::Send(vec![ESC, b'i', b'K', advanced]));
-            steps.push(Step::Send(vec![ESC, b'i', b'd', 14, 0]));
-            if features.packbits {
-                steps.push(Step::Send(vec![b'M', 2]));
-            }
-        }
-        steps.extend(
-            (0..raster.width()).map(|x| Step::Send(line(&raster.column(x), features.packbits))),
-        );
-        steps.push(Step::Send(vec![0x1a]));
-        steps.push(Step::AwaitCompletion {
-            limit: Duration::from_secs(45),
-        });
-        Session { steps }
+        Ok(print_job(labels, mode))
     }
 
     fn decode_status(&self, model: &'static Model, frame: &[u8]) -> Result<Status> {
@@ -129,6 +103,79 @@ impl Driver for PtouchRaster {
             raw: frame.to_vec(),
         })
     }
+}
+
+/// One initialization and drain per intent; do not purge between batch pages.
+fn print_job(labels: &[&Label], mode: PrintMode<'_>) -> Session {
+    let features = labels[0].model().features;
+    let mut initialize = vec![0; 100];
+    initialize.extend_from_slice(&[ESC, b'@']);
+    let mut steps = vec![Step::Send(initialize)];
+    if features.packbits && features.page_setup == PageSetup::Legacy {
+        steps.push(Step::Send(vec![b'M', 0x02]));
+    }
+    if features.raster_mode_switch {
+        steps.push(Step::Send(vec![ESC, b'i', b'a', 0x01]));
+    }
+    // Mode-change replies and stale completions must not answer the first page.
+    steps.push(DRAIN);
+    for (index, label) in labels.iter().enumerate() {
+        append_page(
+            &mut steps,
+            label,
+            mode,
+            index == 0,
+            index + 1 == labels.len(),
+        );
+    }
+    Session { steps }
+}
+
+fn append_page(steps: &mut Vec<Step>, label: &Label, mode: PrintMode<'_>, first: bool, last: bool) {
+    let features = label.model().features;
+    let raster = label.raster();
+    let explicit = features.page_setup == PageSetup::Explicit;
+    if explicit {
+        // Brother §2: enable automatic status.
+        steps.push(Step::Send(vec![ESC, b'i', b'!', 0]));
+    }
+    if explicit || mode == PrintMode::Batch {
+        // Validate width and describe the raster count and first/continuation page.
+        let mut info = vec![ESC, b'i', b'z', 0x84, 0, label.media().status_width, 0];
+        info.extend_from_slice(&raster.width().to_le_bytes());
+        info.extend_from_slice(&[u8::from(!first), 0]);
+        steps.push(Step::Send(info));
+    }
+    // Auto-cut on every page, including chained jobs. Neither PT-P700 nor
+    // PT-P710BT documents a separate cut interval command for its raster protocol.
+    let cut = if features.auto_cut { 0x40 } else { 0 };
+    steps.push(Step::Send(vec![ESC, b'i', b'M', cut]));
+    if explicit || mode != PrintMode::Single {
+        // Chaining suppresses the final feed/cut, not auto-cut at a page boundary.
+        let no_chain = if matches!(mode, PrintMode::Chain(_)) {
+            0
+        } else {
+            8
+        };
+        let no_cut = if features.auto_cut { 0 } else { 0x10 };
+        steps.push(Step::Send(vec![ESC, b'i', b'K', no_chain | no_cut]));
+    }
+    if explicit {
+        steps.push(Step::Send(vec![ESC, b'i', b'd', 14, 0]));
+        if features.packbits {
+            steps.push(Step::Send(vec![b'M', 2]));
+        }
+    }
+    steps.extend(
+        (0..raster.width()).map(|x| Step::Send(line(&raster.column(x), features.packbits))),
+    );
+    // FF continues this job; SUB ends it. The advanced mode decides whether
+    // that final page is fed out or remains in the printer for the next job.
+    steps.push(Step::Send(vec![if last { 0x1a } else { 0x0c }]));
+    steps.push(Step::AwaitCompletion {
+        wait_ready: !last,
+        limit: Duration::from_secs(45),
+    });
 }
 
 /// One raster line: a PackBits literal run behind `G`, or plain bytes behind `g`.
@@ -188,6 +235,137 @@ mod tests {
         raw[10] = width;
         raw[18] = kind;
         raw
+    }
+
+    fn page(model_id: &str, width: u32) -> Label {
+        let model = models::find(model_id).unwrap();
+        let mut raster = Raster::new(width, 128);
+        raster.set(width - 1, 0, true);
+        Label::new(model, model.media("24").unwrap(), raster).unwrap()
+    }
+
+    #[test]
+    fn explicit_batch_sets_up_each_page_and_only_feeds_at_the_end() {
+        let first = page("pt-p710bt", 1);
+        let second = page("pt-p710bt", 2);
+        let session = PtouchRaster
+            .print_pages_session(&[&first, &second], PrintMode::Batch)
+            .unwrap();
+        let mut init = vec![0; 100];
+        init.extend_from_slice(b"\x1b@");
+        let mut ink = b"G\x11\0\x0f\x80".to_vec();
+        ink.extend([0; 15]);
+        let mut blank = b"G\x11\0\x0f".to_vec();
+        blank.extend([0; 16]);
+        let send = |b: &[u8]| Step::Send(b.to_vec());
+        let completed = Step::AwaitCompletion {
+            wait_ready: false,
+            limit: Duration::from_secs(45),
+        };
+        assert_eq!(
+            session.steps,
+            [
+                Step::Send(init),
+                send(b"\x1bia\x01"),
+                DRAIN,
+                send(b"\x1bi!\0"),
+                send(b"\x1biz\x84\0\x18\0\x01\0\0\0\0\0"),
+                send(b"\x1biM\x40"),
+                send(b"\x1biK\x08"),
+                send(b"\x1bid\x0e\0"),
+                send(b"M\x02"),
+                Step::Send(ink.clone()),
+                send(b"\x0c"),
+                Step::AwaitCompletion {
+                    wait_ready: true,
+                    limit: Duration::from_secs(45)
+                },
+                send(b"\x1bi!\0"),
+                send(b"\x1biz\x84\0\x18\0\x02\0\0\0\x01\0"),
+                send(b"\x1biM\x40"),
+                send(b"\x1biK\x08"),
+                send(b"\x1bid\x0e\0"),
+                send(b"M\x02"),
+                Step::Send(blank),
+                Step::Send(ink),
+                send(b"\x1a"),
+                completed,
+            ]
+        );
+    }
+
+    #[test]
+    fn legacy_batch_enables_auto_cut_for_each_label_without_changing_legacy_setup() {
+        let page = page("pt-p700", 1);
+        let session = PtouchRaster
+            .print_pages_session(&[&page, &page], PrintMode::Batch)
+            .unwrap();
+        let controls: Vec<_> = session
+            .steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Send(bytes) if !matches!(bytes[0], 0 | b'G') => Some(bytes.as_slice()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            controls,
+            [
+                b"M\x02".as_slice(),
+                b"\x1bia\x01",
+                b"\x1biz\x84\0\x18\0\x01\0\0\0\0\0",
+                b"\x1biM\x40",
+                b"\x1biK\x08",
+                b"\x0c",
+                b"\x1biz\x84\0\x18\0\x01\0\0\0\x01\0",
+                b"\x1biM\x40",
+                b"\x1biK\x08",
+                b"\x1a",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chain_page_changes_only_the_no_chain_bit_on_explicit_models() {
+        let last = page("pt-p710bt", 1);
+        let finish = PtouchRaster
+            .print_pages_session(&[&last], PrintMode::Finish("chain"))
+            .unwrap();
+        assert_eq!(finish, PtouchRaster.print_session(&last));
+        let mut expected = finish;
+        let k = expected
+            .steps
+            .iter_mut()
+            .find(|step| **step == Step::Send(b"\x1biK\x08".to_vec()))
+            .unwrap();
+        *k = Step::Send(b"\x1biK\0".to_vec());
+        assert_eq!(
+            PtouchRaster
+                .print_pages_session(&[&last], PrintMode::Chain("chain"))
+                .unwrap(),
+            expected
+        );
+    }
+
+    #[test]
+    fn legacy_finish_restores_the_final_feed_without_disabling_auto_cut() {
+        let last = page("pt-p700", 1);
+        for (mode, advanced) in [
+            (PrintMode::Chain("chain"), 0),
+            (PrintMode::Finish("chain"), 8),
+        ] {
+            let session = PtouchRaster.print_pages_session(&[&last], mode).unwrap();
+            assert!(session.steps.windows(2).any(|pair| {
+                pair == [
+                    Step::Send(b"\x1biM\x40".to_vec()),
+                    Step::Send(vec![ESC, b'i', b'K', advanced]),
+                ]
+            }));
+            assert!(matches!(
+                &session.steps[session.steps.len() - 2..],
+                [Step::Send(bytes), Step::AwaitCompletion { .. }] if bytes == b"\x1a"
+            ));
+        }
     }
 
     #[test]

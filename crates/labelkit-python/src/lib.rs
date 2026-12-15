@@ -12,7 +12,7 @@ use labelkit_ops::{Fonts, HistoryQuery, PrintOptions};
 use pyo3::create_exception;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
-use pyo3::types::PyBytes;
+use pyo3::types::{PyBytes, PyList};
 
 create_exception!(
     _labelkit,
@@ -171,6 +171,48 @@ fn print_label(
     py_value(py, &printed.map_err(fail)?)
 }
 
+/// Print an ordered batch, or one page in a named chain, at most once per job id.
+///
+/// With no chain, pass at least two pages. A chain needs one page and an explicit
+/// printer serial; use `finish=True` to feed and cut after its final page.
+#[pyfunction]
+#[pyo3(signature = (pages, job_id, *, serial=None, dry_run=false, no_history=false, chain=None, finish=false))]
+fn print_pages(
+    pages: &Bound<'_, PyList>,
+    job_id: &str,
+    serial: Option<&str>,
+    dry_run: bool,
+    no_history: bool,
+    chain: Option<&str>,
+    finish: bool,
+) -> PyResult<Py<PyAny>> {
+    let py = pages.py();
+    let pages = pages.extract::<Vec<Py<Preview>>>()?;
+    let mode = labelkit_ops::page_mode(chain, finish).map_err(fail)?;
+    let options = PrintOptions {
+        job_id,
+        serial,
+        dry_run,
+        no_history,
+    };
+    let pages: Vec<_> = pages
+        .iter()
+        .map(|page| {
+            let page = page.get();
+            (&page.inner, page.png.as_slice())
+        })
+        .collect();
+    let printed = py.detach(|| labelkit_ops::print_pages(&pages, mode, &options));
+    py_value(py, &printed.map_err(fail)?)
+}
+
+/// Close a chain in the journal after manually feeding and cutting its tape.
+#[pyfunction]
+fn confirm_cut(py: Python<'_>, chain_id: &str, last_job_id: &str) -> PyResult<()> {
+    py.detach(|| labelkit_ops::confirm_cut(chain_id, last_job_id))
+        .map_err(fail)
+}
+
 /// Print an archived label again, exactly, as a new intent.
 #[pyfunction]
 #[pyo3(signature = (source, job_id, *, serial=None, dry_run=false, no_history=false))]
@@ -230,7 +272,7 @@ fn history(
 mod _labelkit {
     #[pymodule_export]
     use super::{
-        LabelkitError, Preview, canvas, history, job, load_png, models, print_label, render_svg,
-        reprint, status, text,
+        LabelkitError, Preview, canvas, confirm_cut, history, job, load_png, models, print_label,
+        print_pages, render_svg, reprint, status, text,
     };
 }
