@@ -3,7 +3,9 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use labelkit::{Device, Error, ErrorCode, Label, Model, Result, Session, Status, StatusKind, Step};
+use labelkit::{
+    Device, Error, ErrorCode, Label, Model, PrintMode, Result, Session, Status, StatusKind, Step,
+};
 
 use crate::Transport;
 
@@ -73,7 +75,9 @@ impl<T: Transport> Printer<T> {
                 Step::Send(ref bytes) => self.transport.write(bytes)?,
                 Step::Drain { quiet, limit } => self.drain(quiet, limit)?,
                 Step::AwaitStatus { limit } => status = Some(self.await_status(limit)?),
-                Step::AwaitCompletion { limit } => self.await_completion(limit)?,
+                Step::AwaitCompletion { limit, wait_ready } => {
+                    self.await_completion(limit, wait_ready)?;
+                }
             }
         }
         Ok(status)
@@ -116,7 +120,8 @@ impl<T: Transport> Printer<T> {
         ))
     }
 
-    fn await_completion(&mut self, limit: Duration) -> Result<()> {
+    fn await_completion(&mut self, limit: Duration, wait_ready: bool) -> Result<()> {
+        let mut completed = false;
         let start = self.clock.elapsed();
         while self.since(start) < limit {
             let Frame::Status(status) = self.next_frame()? else {
@@ -132,12 +137,17 @@ impl<T: Transport> Printer<T> {
                 ));
             }
             if status.kind == StatusKind::PrintingCompleted {
+                completed = true;
+            }
+            if completed
+                && (!wait_ready || (status.kind == StatusKind::PhaseChange && !status.printing))
+            {
                 return Ok(());
             }
         }
         Err(Error::new(
             ErrorCode::CompletionUnknown,
-            "No explicit print completion received.",
+            "No print completion or required receive-ready transition received.",
         ))
     }
 
@@ -183,7 +193,27 @@ impl<T: Transport> Device for Printer<T> {
     }
 
     fn print(&mut self, label: &Label) -> Result<()> {
-        let session = self.model.driver().print_session(label);
+        self.print_pages(&[label], PrintMode::Single)
+    }
+
+    fn supports_mode(&self, mode: PrintMode<'_>) -> bool {
+        self.model.driver().supports_mode(self.model, mode)
+    }
+
+    fn print_pages(&mut self, labels: &[&Label], mode: PrintMode<'_>) -> Result<()> {
+        if let Some(label) = labels.first()
+            && label.model() != self.model
+        {
+            return Err(Error::new(
+                ErrorCode::ModelMismatch,
+                format!(
+                    "These pages are for {}, not the connected {}.",
+                    label.model().name,
+                    self.model.name
+                ),
+            ));
+        }
+        let session = self.model.driver().print_pages_session(labels, mode)?;
         self.run(&session).map(drop)
     }
 }

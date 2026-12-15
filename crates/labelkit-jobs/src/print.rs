@@ -1,11 +1,14 @@
 //! The print-once sequence.
 
-use labelkit::{Device, Error, ErrorCode, Label, Result};
-use rusqlite::params;
+use std::fmt::Write as _;
+
+use labelkit::{Device, Error, ErrorCode, Label, PrintMode, Result, validate_pages};
+use rusqlite::{Connection, params};
+use sha2::{Digest as _, Sha256};
 
 use crate::history::{self, Archive};
 use crate::journal::state;
-use crate::{JobId, Journal, Receipt, receipt};
+use crate::{JobId, Journal, Receipt, chain, receipt};
 
 /// One print intent.
 #[derive(Clone, Copy, Debug)]
@@ -35,13 +38,36 @@ impl Journal {
         request: PrintRequest<'_>,
         open: impl FnOnce() -> Result<D>,
     ) -> Result<Receipt> {
+        self.print_pages(&[request], PrintMode::Single, open)
+    }
+
+    /// Print one intent: one label, an ordered batch, or one step in a named chain.
+    /// A chain requires an explicit serial and retains exclusive ownership until
+    /// a successful final page or a manual [`Self::confirm_cut`].
+    pub fn print_pages<D: Device>(
+        &self,
+        requests: &[PrintRequest<'_>],
+        mode: PrintMode<'_>,
+        open: impl FnOnce() -> Result<D>,
+    ) -> Result<Receipt> {
         let _lock = self.lock()?;
-        let digest = request.label.digest();
-        let connection = self.connect()?;
+        let labels: Vec<_> = requests.iter().map(|r| r.label).collect();
+        validate_pages(&labels, mode)?;
+        let request = &requests[0];
+        validate_intent(requests, mode)?;
+        let digest = digest(&labels, mode);
+        let mut connection = self.connect()?;
         if let Some(existing) = receipt::get(&connection, request.job_id)? {
             return existing.replay(&digest, request.serial);
         }
+        chain::check(&connection, mode, request)?;
         let mut device = open()?;
+        if request.serial.is_some_and(|s| s != device.serial()) {
+            return Err(Error::new(
+                ErrorCode::PrinterSelection,
+                "Opened printer does not match the selected serial.",
+            ));
+        }
         if device.model() != request.label.model() {
             return Err(Error::new(
                 ErrorCode::ModelMismatch,
@@ -52,11 +78,19 @@ impl Journal {
                 ),
             ));
         }
+        if !device.supports_mode(mode) {
+            return Err(Error::new(
+                ErrorCode::InvalidSequence,
+                "The selected printer does not support this print mode.",
+            ));
+        }
         device.status()?.require_ready(request.label)?;
-        reserve(self, &request, &digest, device.serial())?;
-        let printed = device
-            .print(request.label)
-            .and_then(|()| receipt::complete(&connection, request.job_id));
+        reserve(&mut connection, requests, mode, &digest, device.serial())?;
+        let printed = match mode {
+            PrintMode::Single => device.print(request.label),
+            _ => device.print_pages(&labels, mode),
+        }
+        .and_then(|()| complete(&mut connection, mode, request.job_id));
         printed.map_err(|cause| {
             Error::new(
                 ErrorCode::CompletionUnknown,
@@ -79,14 +113,75 @@ impl Journal {
     }
 }
 
+fn validate_intent(requests: &[PrintRequest<'_>], mode: PrintMode<'_>) -> Result<()> {
+    let first = &requests[0];
+    if requests.iter().any(|r| {
+        r.job_id != first.job_id
+            || r.serial != first.serial
+            || r.reprint_of != first.reprint_of
+            || r.archive.is_some() != first.archive.is_some()
+    }) {
+        return Err(Error::new(
+            ErrorCode::InvalidSequence,
+            "All pages must share a job id, printer, reprint source and history setting.",
+        ));
+    }
+    if let PrintMode::Chain(name) | PrintMode::Finish(name) = mode {
+        JobId::new(name)?;
+        if first.serial.is_none_or(|s| s.trim().is_empty()) {
+            return Err(Error::new(
+                ErrorCode::InvalidSequence,
+                "A chain requires an explicit printer serial.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn digest(labels: &[&Label], mode: PrintMode<'_>) -> String {
+    let mut hash = Sha256::new();
+    hash.update(b"labelkit/pages/1\n");
+    match mode {
+        PrintMode::Single => return labels[0].digest(),
+        PrintMode::Batch => hash.update(b"batch\n"),
+        PrintMode::Chain(id) => hash.update(format!("chain\n{id}\n")),
+        PrintMode::Finish(id) => hash.update(format!("finish\n{id}\n")),
+    }
+    for label in labels {
+        hash.update(label.digest());
+    }
+    hash.finalize().iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
+}
+
+fn complete(connection: &mut Connection, mode: PrintMode<'_>, job_id: &JobId) -> Result<Receipt> {
+    let tx = connection.transaction().map_err(state)?;
+    let receipt = receipt::complete(&tx, job_id)?;
+    if let PrintMode::Finish(name) = mode {
+        chain::release(&tx, name, job_id)?;
+    }
+    tx.commit().map_err(state)?;
+    Ok(receipt)
+}
+
 fn reserve(
-    journal: &Journal,
-    request: &PrintRequest<'_>,
+    connection: &mut Connection,
+    requests: &[PrintRequest<'_>],
+    mode: PrintMode<'_>,
     digest: &str,
     serial: &str,
 ) -> Result<()> {
-    let mut connection = journal.connect()?;
+    let request = &requests[0];
     let tx = connection.transaction().map_err(state)?;
+    // Point the guard at this job before inserting its receipt. Both changes are
+    // invisible until commit and the foreign key is checked at that point.
+    if matches!(mode, PrintMode::Chain(_) | PrintMode::Finish(_)) {
+        tx.execute_batch("PRAGMA defer_foreign_keys = ON;")
+            .map_err(state)?;
+        chain::reserve(&tx, mode, request.job_id)?;
+    }
     tx.execute(
         "INSERT INTO receipts (id, digest, serial, model, media, state, reprint_of) \
          VALUES (?1, ?2, ?3, ?4, ?5, 'uncertain', ?6)",
@@ -100,8 +195,15 @@ fn reserve(
         ],
     )
     .map_err(state)?;
-    if let Some(archive) = &request.archive {
-        history::insert(&tx, request.job_id, archive)?;
+    for (page, r) in (0..).zip(requests) {
+        if let Some(archive) = &r.archive {
+            history::insert(
+                &tx,
+                request.job_id,
+                (mode == PrintMode::Batch).then_some(page),
+                archive,
+            )?;
+        }
     }
     tx.commit().map_err(state)
 }

@@ -27,6 +27,25 @@ CREATE TABLE IF NOT EXISTS history (
     svg TEXT,
     png BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS batch_pages (
+    job_id TEXT NOT NULL REFERENCES receipts (id),
+    page INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    qr TEXT,
+    fonts TEXT NOT NULL,
+    svg TEXT,
+    png BLOB NOT NULL,
+    PRIMARY KEY (job_id, page)
+);
+CREATE TABLE IF NOT EXISTS active_chain (
+    slot INTEGER PRIMARY KEY CHECK (slot = 1),
+    name TEXT NOT NULL,
+    tail TEXT NOT NULL REFERENCES receipts (id)
+);
+-- Older CLI versions also reserve before transmitting, but do not know about chains.
+CREATE TRIGGER IF NOT EXISTS guard_chain BEFORE INSERT ON receipts
+WHEN EXISTS (SELECT 1 FROM active_chain WHERE tail <> NEW.id)
+BEGIN SELECT RAISE(ABORT, 'Another job holds a label chain; finish it first.'); END;
 PRAGMA user_version = 1;
 ";
 

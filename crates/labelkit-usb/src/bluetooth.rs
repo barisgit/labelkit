@@ -25,11 +25,25 @@ impl Link {
             .build()
             .map_err(unavailable)?;
         let stream = runtime
-            .block_on(async { timeout(Duration::from_secs(15), Stream::connect(endpoint)).await })
+            .block_on(async { timeout(Duration::from_secs(15), open_channel(endpoint)).await })
             .map_err(unavailable)?
             .map_err(unavailable)?;
         Ok(Self { stream, runtime })
     }
+}
+
+// BlueZ may still be releasing the previous status/chain connection. Only retry
+// EBUSY while opening a new socket, never a write or an established session.
+async fn open_channel(endpoint: SocketAddr) -> std::io::Result<Stream> {
+    for _ in 0..8 {
+        match Stream::connect(endpoint).await {
+            Err(e) if e.kind() == std::io::ErrorKind::ResourceBusy => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            result => return result,
+        }
+    }
+    Stream::connect(endpoint).await
 }
 
 impl Transport for Link {

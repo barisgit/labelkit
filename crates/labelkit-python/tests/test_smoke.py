@@ -35,6 +35,48 @@ def test_serial_qr_label_renders_saves_and_dry_runs(labelkit, tmp_path):
     assert not (tmp_path / "state" / "labelkit").exists()
 
 
+def test_page_sequences_validate_offline_without_recording_a_job(labelkit, tmp_path):
+    first = labelkit.text("First", "12")
+    second = labelkit.load_png(labelkit.text("Second", "12").png())
+    dry_run = dict(dry_run=True, no_history=True)
+    chain = dict(**dry_run, serial="offline-serial", chain="offline-chain")
+
+    batch = labelkit.print_pages([first, second], "offline-batch", **dry_run)
+    assert batch["job_id"] == "offline-batch"
+    assert batch["dry_run"] is True
+    assert batch["printer_checked"] is False
+    assert batch["mode"] == "batch"
+    assert [page["digest"] for page in batch["pages"]] == [
+        first.info()["digest"],
+        second.info()["digest"],
+    ]
+    step = labelkit.print_pages([first], "offline-chain-1", **chain)
+    assert step["mode"] == "chain"
+    assert step["chain"] == "offline-chain"
+    finish = labelkit.print_pages([second], "offline-chain-2", **chain, finish=True)
+    assert finish["mode"] == "finish"
+    assert finish["chain"] == "offline-chain"
+
+    for pages, job_id, options in [
+        ([first], "bad-batch", dry_run),
+        ([first, second], "bad-chain", chain),
+        ([first], "no-serial", dict(**dry_run, chain="offline-chain")),
+        ([first, second], "no-chain", dict(**dry_run, finish=True)),
+    ]:
+        with pytest.raises(labelkit.LabelkitError) as error:
+            labelkit.print_pages(pages, job_id, **options)
+        assert error.value.code == "invalid_sequence"
+        assert error.value.hint
+    assert not (tmp_path / "state" / "labelkit").exists()
+
+
+def test_cut_confirmation_reports_invalid_last_job_id(labelkit):
+    with pytest.raises(labelkit.LabelkitError) as error:
+        labelkit.confirm_cut("offline-chain", "!")
+    assert error.value.code == "invalid_job_id"
+    assert error.value.hint
+
+
 def test_errors_carry_code_and_hint(labelkit):
     with pytest.raises(labelkit.LabelkitError) as error:
         labelkit.canvas("13", 50)

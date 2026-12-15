@@ -36,6 +36,40 @@ test("serial + QR label renders, saves, and dry-runs", () => {
   assert.ok(!existsSync(join(temp, "state", "labelkit")), "dry runs write no state");
 });
 
+test("page sequences validate offline without recording a job", () => {
+  const first = labelkit.text("First", "12");
+  const second = labelkit.loadPng(labelkit.text("Second", "12").png());
+  const dryRun = { dryRun: true, noHistory: true };
+  const chain = { ...dryRun, serial: "offline-serial", chain: "offline-chain" };
+
+  const batch = labelkit.printPages([first, second], "offline-batch", dryRun);
+  assert.equal(batch.job_id, "offline-batch");
+  assert.equal(batch.dry_run, true);
+  assert.equal(batch.printer_checked, false);
+  assert.equal(batch.mode, "batch");
+  assert.deepEqual(batch.pages.map((page) => page.digest), [first.info().digest, second.info().digest]);
+  const step = labelkit.printPages([first], "offline-chain-1", chain);
+  assert.equal(step.mode, "chain");
+  assert.equal(step.chain, "offline-chain");
+  const finish = labelkit.printPages([second], "offline-chain-2", { ...chain, finish: true });
+  assert.equal(finish.mode, "finish");
+  assert.equal(finish.chain, "offline-chain");
+
+  assert.throws(() => labelkit.printPages([first], "bad-batch", dryRun), { code: "invalid_sequence" });
+  assert.throws(() => labelkit.printPages([first, second], "bad-chain", chain), { code: "invalid_sequence" });
+  assert.throws(() => labelkit.printPages([first], "no-serial", { ...dryRun, chain: "offline-chain" }), {
+    code: "invalid_sequence",
+  });
+  assert.throws(() => labelkit.printPages([first, second], "no-chain", { ...dryRun, finish: true }), {
+    code: "invalid_sequence",
+  });
+  assert.ok(!existsSync(join(temp, "state", "labelkit")), "dry runs write no state");
+});
+
+test("cut confirmation reports an invalid last job id", () => {
+  assert.throws(() => labelkit.confirmCut("offline-chain", "!"), { code: "invalid_job_id" });
+});
+
 test("errors carry the labelkit code", () => {
   assert.throws(() => labelkit.canvas("13", 50), { code: "unknown_media" });
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 128"><text y="70">A</text></svg>';

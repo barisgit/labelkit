@@ -103,6 +103,8 @@ codes! {
     TextDoesNotFit => "text_does_not_fit", Input, "Use fewer lines or wider tape.";
     QrTooLarge => "qr_too_large", Input, "Use a short URL or id; the QR payload limit is 2000 bytes.";
     QrDoesNotFit => "qr_does_not_fit", Input, "Shorten the payload or use wider tape.";
+    InvalidSequence => "invalid_sequence", Input, "Check page count, model and tape. A chain needs a name and explicit printer serial.";
+    ChainConflict => "chain_conflict", Device, "Check the active chain and its last receipt. Finish that chain before starting another job.";
     InvalidJobId => "invalid_job_id", Input, "Use 1-128 ASCII letters, digits, '.', '_', ':' or '-', starting with a letter or digit.";
     JobConflict => "job_conflict", Input, "Reuse the original preview and printer; a new intent needs a new job id.";
     JobNotFound => "job_not_found", Input, "No receipt or history entry has this job id.";

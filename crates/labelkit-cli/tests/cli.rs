@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;
-use labelkit::{Device, Label, Model, Result, Status, models};
+use labelkit::{Device, Label, Model, PrintMode, Result, Status, models};
 use labelkit_jobs::{Archive, JobId, Journal, PrintRequest};
 use labelkit_render::Preview;
 use serde_json::Value;
@@ -92,6 +92,12 @@ impl Device for Bench {
         frame[..4].copy_from_slice(&[0x80, 0x20, 0x42, 0x30]);
         frame[10] = 12;
         self.model().driver().decode_status(self.model(), &frame)
+    }
+    fn supports_mode(&self, _mode: PrintMode<'_>) -> bool {
+        true
+    }
+    fn print_pages(&mut self, labels: &[&Label], mode: PrintMode<'_>) -> Result<()> {
+        labelkit::validate_pages(labels, mode)
     }
     fn print(&mut self, _label: &Label) -> Result<()> {
         Ok(())
@@ -274,5 +280,115 @@ fn verification_is_per_transport_and_unsupported_entries_are_absent() {
     assert_eq!(
         cube["transports"],
         serde_json::json!({"usb":"untested", "bluetooth":"tested"})
+    );
+}
+
+#[test]
+fn batch_and_chain_are_checked_before_opening_any_device() {
+    let env = Env::new();
+    let render = |text: &str, tape: &str| {
+        env.ok(&["text", text, "--tape", tape])["preview"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let a = render("A", "12");
+    let b = render("B", "12");
+    let other = render("C", "9");
+    let batch = env.ok(&["batch", &a, &b, "--job-id", "batch-1", "--dry-run"]);
+    assert_eq!(batch["pages"].as_array().unwrap().len(), 2);
+    assert_ne!(batch["pages"][0]["digest"], batch["pages"][1]["digest"]);
+    env.fails(
+        &["batch", &a, &other, "--job-id", "mixed", "--dry-run"],
+        3,
+        "invalid_sequence",
+    );
+    env.fails(
+        &[
+            "print",
+            &a,
+            "--chain",
+            "bench",
+            "--job-id",
+            "a",
+            "--dry-run",
+        ],
+        3,
+        "invalid_sequence",
+    );
+    for (command, mode) in [("print", "chain"), ("finish", "finish")] {
+        env.fails(
+            &[
+                "--serial",
+                " ",
+                command,
+                &a,
+                "--chain",
+                "bench",
+                "--job-id",
+                "a",
+                "--dry-run",
+            ],
+            3,
+            "invalid_sequence",
+        );
+        let output = env.ok(&[
+            "--serial",
+            "demo",
+            command,
+            &a,
+            "--chain",
+            "bench",
+            "--job-id",
+            "a",
+            "--dry-run",
+        ]);
+        assert_eq!(output["mode"], mode);
+        assert_eq!(output["chain"], "bench");
+    }
+    assert!(!env.state().exists());
+}
+
+#[test]
+fn a_batch_replays_or_reprints_all_pages_in_order() {
+    let env = Env::new();
+    let paths = ["ONE", "TWO"].map(|text| {
+        env.ok(&["text", text, "--tape", "12"])["preview"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    });
+    let bytes = paths.each_ref().map(|p| std::fs::read(p).unwrap());
+    let previews = bytes
+        .each_ref()
+        .map(|b| Preview::from_png(b, None, None).unwrap());
+    let job = JobId::new("pair").unwrap();
+    let requests = [0, 1].map(|i| PrintRequest {
+        job_id: &job,
+        label: &previews[i].label,
+        serial: None,
+        reprint_of: None,
+        archive: Some(Archive {
+            png: &bytes[i],
+            text: &previews[i].source.text,
+            qr: None,
+            svg: None,
+            fonts: &[],
+        }),
+    });
+    Journal::open(env.state())
+        .unwrap()
+        .print_pages(&requests, PrintMode::Batch, || Ok(Bench))
+        .unwrap();
+    let replay = env.ok(&["batch", &paths[0], &paths[1], "--job-id", "pair"]);
+    assert_eq!(replay["no_op"], true);
+    let copy = env.ok(&["reprint", "pair", "--job-id", "copy", "--dry-run"]);
+    assert_eq!(copy["mode"], "batch");
+    assert_eq!(copy["reprint_of"], "pair");
+    assert_eq!(copy["pages"], replay["pages"]);
+    env.fails(
+        &["batch", &paths[1], &paths[0], "--job-id", "pair"],
+        3,
+        "job_conflict",
     );
 }

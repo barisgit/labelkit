@@ -15,6 +15,8 @@ use clap::{Args, Parser, Subcommand};
   labelkit text \"Xanthan Gum\" --tape 12
   labelkit --json render label.svg --tape 12 --font Bold.ttf
   labelkit --json print label.png --job-id xanthan-1
+  labelkit --serial SERIAL print a.png --chain bench-1 --job-id a-1
+  labelkit batch a.png b.png --job-id pair-1 --dry-run
   labelkit history citric
 
 Offline: models, canvas, render, text, history, job, print --dry-run.
@@ -83,10 +85,14 @@ pub enum Command {
     #[command(after_help = "Examples:
   labelkit --json print label.png --job-id xanthan-1 --dry-run
   labelkit --json print label.png --job-id xanthan-1
+  labelkit --serial SERIAL print a.png --chain bench-1 --job-id a-1
 
 Reuse the same --job-id when retrying: a completed id prints nothing again, an
 uncertain one is refused until you inspect the label. A new copy is a new id.")]
     Print {
+        /// Hold the last label for the next job in this named chain. Requires --serial.
+        #[arg(long, value_name = "ID")]
+        chain: Option<String>,
         /// PNG from labelkit render or text (1-bit, head height, never resized).
         png: PathBuf,
         #[command(flatten)]
@@ -98,6 +104,39 @@ uncertain one is refused until you inspect the label. A new copy is a new id.")]
         #[arg(long, value_name = "ID")]
         model: Option<String>,
     },
+    /// Print ordered labelkit PNGs as one job, cutting between labels with one initial feed.
+    #[command(after_help = "Example: labelkit batch a.png b.png --job-id pair-1 --dry-run")]
+    Batch {
+        /// Two or more previews for the same model and tape, in print order.
+        #[arg(required=true,num_args=2..,value_name="PNG")]
+        pages: Vec<PathBuf>,
+        #[command(flatten)]
+        job: JobFlags,
+    },
+    /// Print the last label of an open chain, feed and cut. Requires the same --serial.
+    #[command(
+        after_help = "Example: labelkit --serial SERIAL finish last.png --chain bench-1 --job-id last-1
+If no label remains, manually feed and cut, then use confirm-cut."
+    )]
+    Finish {
+        /// Final labelkit preview PNG.
+        png: PathBuf,
+        /// Chain name used by print --chain.
+        #[arg(long, value_name = "ID")]
+        chain: String,
+        #[command(flatten)]
+        job: JobFlags,
+    },
+    /// Release a chain ONLY after physically feeding and cutting. Does not operate the cutter.
+    #[command(after_help = "Example: labelkit confirm-cut --chain bench-1 --last-job a-1")]
+    ConfirmCut {
+        /// Chain to release.
+        #[arg(long)]
+        chain: String,
+        /// Exact last job id in the chain, including an uncertain attempt.
+        #[arg(long)]
+        last_job: String,
+    },
     /// Show the receipt for a job id.
     #[command(after_help = "Example: labelkit --json job xanthan-1")]
     Job {
@@ -106,6 +145,7 @@ uncertain one is refused until you inspect the label. A new copy is a new id.")]
     },
     /// Search printed labels by text and date, newest first.
     #[command(after_help = "Examples:
+  labelkit batch a.png b.png --job-id pair-1 --dry-run
   labelkit history citric
   labelkit --json history --since 2026-03-01 --until 2026-03-31")]
     History {

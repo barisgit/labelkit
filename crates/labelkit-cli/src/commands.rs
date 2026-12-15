@@ -4,7 +4,7 @@ use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-use labelkit_ops::labelkit::{Canvas, Error, ErrorCode, Media, Model, Result, models};
+use labelkit_ops::labelkit::{Canvas, Error, ErrorCode, Media, Model, PrintMode, Result, models};
 use labelkit_ops::{Fonts, HistoryQuery, Preview, PrintOptions};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -44,13 +44,27 @@ pub fn run(command: Command, serial: Option<&str>) -> Result<Value> {
         Command::Status => to_value(labelkit_ops::status(serial)?),
         Command::Print {
             png,
+            chain,
             job,
             tape,
             model,
         } => {
             let bytes = read(&png)?;
             let preview = Preview::from_png(&bytes, model.as_deref(), tape.as_deref())?;
-            to_value(labelkit_ops::print(&preview, &bytes, &job.options(serial))?)
+            let mode = chain.as_deref().map_or(PrintMode::Single, PrintMode::Chain);
+            to_value(labelkit_ops::print_pages(
+                &[(&preview, &bytes)],
+                mode,
+                &job.options(serial),
+            )?)
+        }
+        Command::Batch { pages, job } => sequence(&pages, PrintMode::Batch, &job.options(serial)),
+        Command::Finish { png, chain, job } => {
+            sequence(&[png], PrintMode::Finish(&chain), &job.options(serial))
+        }
+        Command::ConfirmCut { chain, last_job } => {
+            labelkit_ops::confirm_cut(&chain, &last_job)?;
+            Ok(json!({"chain":chain,"last_job":last_job,"released":true}))
         }
         Command::Job { job_id } => to_value(labelkit_ops::job(&job_id)?),
         Command::History {
@@ -71,6 +85,20 @@ pub fn run(command: Command, serial: Option<&str>) -> Result<Value> {
             to_value(labelkit_ops::reprint(&source, &job.options(serial))?)
         }
     }
+}
+
+fn sequence(paths: &[PathBuf], mode: PrintMode<'_>, options: &PrintOptions<'_>) -> Result<Value> {
+    let contents = paths.iter().map(|p| read(p)).collect::<Result<Vec<_>>>()?;
+    let previews = contents
+        .iter()
+        .map(|bytes| Preview::from_png(bytes, None, None))
+        .collect::<Result<Vec<_>>>()?;
+    let pages: Vec<_> = previews
+        .iter()
+        .zip(&contents)
+        .map(|(p, bytes)| (p, bytes.as_slice()))
+        .collect();
+    to_value(labelkit_ops::print_pages(&pages, mode, options)?)
 }
 
 impl JobFlags {

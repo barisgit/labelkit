@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use labelkit_ops::labelkit::{self, Canvas, Media, Model, models};
 use labelkit_ops::{Fonts, HistoryQuery, PrintOptions as OpsPrintOptions};
-use napi::bindgen_prelude::Buffer;
+use napi::bindgen_prelude::{Buffer, ClassInstance};
 use napi_derive::napi;
 use serde_json::Value;
 
@@ -191,6 +191,51 @@ fn print_options<'a>(job_id: &'a str, options: Option<&'a PrintOptions>) -> OpsP
 pub fn print(preview: &Preview, job_id: String, options: Option<PrintOptions>) -> Result<Value> {
     let options = print_options(&job_id, options.as_ref());
     json(labelkit_ops::print(&preview.inner, &preview.png, &options).map_err(fail)?)
+}
+
+/// Options for `printPages`.
+#[derive(Default)]
+#[napi(object)]
+pub struct PrintPagesOptions {
+    /// Printer serial; required for a chain.
+    pub serial: Option<String>,
+    /// Validate offline only.
+    pub dry_run: Option<bool>,
+    /// Do not archive this print in history.
+    pub no_history: Option<bool>,
+    /// Chain id; omit to print a batch of two or more pages.
+    pub chain: Option<String>,
+    /// Feed and cut the chain after printing its final page.
+    pub finish: Option<bool>,
+}
+
+/// Print an ordered batch, or one page in a named chain, at most once per job id.
+#[napi]
+pub fn print_pages(
+    pages: Vec<ClassInstance<'_, Preview>>,
+    job_id: String,
+    options: Option<PrintPagesOptions>,
+) -> Result<Value> {
+    let options = options.unwrap_or_default();
+    let mode = labelkit_ops::page_mode(options.chain.as_deref(), options.finish.unwrap_or(false))
+        .map_err(fail)?;
+    let options = OpsPrintOptions {
+        job_id: &job_id,
+        serial: options.serial.as_deref(),
+        dry_run: options.dry_run.unwrap_or(false),
+        no_history: options.no_history.unwrap_or(false),
+    };
+    let pages: Vec<_> = pages
+        .iter()
+        .map(|page| (&page.inner, page.png.as_slice()))
+        .collect();
+    json(labelkit_ops::print_pages(&pages, mode, &options).map_err(fail)?)
+}
+
+/// Close a chain in the journal after manually feeding and cutting its tape.
+#[napi]
+pub fn confirm_cut(chain_id: String, last_job_id: String) -> Result<()> {
+    labelkit_ops::confirm_cut(&chain_id, &last_job_id).map_err(fail)
 }
 
 /// Print an archived label again, exactly, as a new intent.
