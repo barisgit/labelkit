@@ -24,7 +24,7 @@ labelkit status
 labelkit print lot.png --job-id lot-42
 ```
 
-Lost the response? Retry with the **same job ID** and file. A completed job won’t print twice. If the outcome is uncertain, check the physical label before trying again.
+Lost the response? Retry with the **same job ID** and file. A completed job won’t print twice. If the result is `job_uncertain`, **stop**. That ID stays blocked. [Check the job and the physical output](docs/guide.md#print-and-retry).
 
 ## Printers
 
