@@ -4,28 +4,6 @@
 
 [Download the CLI](https://github.com/barisgit/labelkit/releases/latest) · [Install with Nix or Cargo](docs/guide.md#install) · [Python](docs/guide.md#python) · [Node.js](docs/guide.md#nodejs) · [Rust](docs/guide.md#rust)
 
-## Try it without a printer
-
-Recreate the **LOT 42** label above for a PT-P700 with 24 mm tape:
-
-```sh
-labelkit text 'LOT 42' --tape 24 --qr LOT-42 --output lot.png
-labelkit print lot.png --job-id lot-42 --dry-run
-```
-
-Open `lot.png` to inspect the exact 320 × 128 dots. The dry run checks the label without contacting a printer or reserving the job ID.
-
-## Print it
-
-Connect the PT-P700 by USB and load cutter-safe 24 mm tape. **Auto-cut is on.**
-
-```sh
-labelkit status
-labelkit print lot.png --job-id lot-42
-```
-
-Lost the response? Retry with the **same job ID** and file. A completed job won’t print twice. If the result is `job_uncertain`, **stop**. That ID stays blocked. [Check the job and the physical output](docs/guide.md#print-and-retry).
-
 ## Printers
 
 <!-- compatibility -->
@@ -35,7 +13,40 @@ Lost the response? Retry with the **same job ID** and file. A completed job won�
 | Brother PT-P710BT | untested | tested |
 <!-- /compatibility -->
 
-`tested` means someone confirmed a physical print. For the PT-P710BT, add `--model pt-p710bt` when rendering and follow the [Bluetooth setup](docs/guide.md#printers).
+`tested` means someone confirmed a physical print. Run `labelkit models` to see tape widths and printable areas.
+
+## Try it without a printer
+
+Recreate **LOT 42** on 24 mm tape. Pick your model first: even on the same tape, the two printers can have different printable areas.
+
+```sh
+model=pt-p710bt  # or pt-p700
+labelkit text 'LOT 42' --model "$model" --tape 24 --qr LOT-42 --output lot.png
+labelkit print lot.png --job-id lot-42 --dry-run
+```
+
+Open `lot.png` to inspect the exact 320 × 128 dots. The dry run checks the label without contacting a printer or reserving the job ID.
+
+## Print it
+
+Load cutter-safe 24 mm tape. **Auto-cut is on.** Choose one connection below and check the reported tape before running the print command.
+
+**PT-P710BT · Bluetooth on Linux** — replace the example address with yours from `bluetoothctl devices` ([setup](docs/guide.md#printers)).
+
+```sh
+printer=bt:pt-p710bt:AA:BB:CC:DD:EE:FF
+labelkit --serial "$printer" status
+labelkit --serial "$printer" print lot.png --job-id lot-42
+```
+
+**PT-P700 · USB** — connect one printer and use the preview rendered with `model=pt-p700`.
+
+```sh
+labelkit status
+labelkit print lot.png --job-id lot-42
+```
+
+Lost the response? Retry with the **same job ID** and file. A completed job won’t print twice. If the result is `job_uncertain`, **stop**. That ID stays blocked. [Check the job and the physical output](docs/guide.md#print-and-retry).
 
 ## More examples
 
