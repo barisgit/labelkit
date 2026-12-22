@@ -8,7 +8,6 @@ Rust workspace for exact label printing. `SPEC.md` is the contract; read it befo
 - `just test`, `just lint`, `just node`, `just python` for the parts.
 - `just golden PATH` regenerates protocol goldens from the original Python helper’s scripts directory. Normal tests use the checked-in fixtures.
 - `just hw` runs status-only hardware checks (`LABELKIT_HW=1`); nothing in the suite prints.
-- Publishing a GitHub release with its assets attached runs `.github/workflows/publish.yml`, which publishes to npm and crates.io. PyPI is still manual.
 
 ## Layout
 
@@ -21,3 +20,12 @@ Rust workspace for exact label printing. `SPEC.md` is the contract; read it befo
 - Automated hardware tests are opt-in and status-only; the test suite never prints.
 - GPL references (`ptouch-print`, `ptouch-rs`) are read for facts only; never copy code. `cargo deny` rejects GPL dependencies.
 - Lints are never weakened; a suppression needs `#[expect(..., reason = "...")]`.
+
+## Releases
+
+1. Bump the version in `Cargo.toml` (package and workspace dependencies), `crates/labelkit-node/package.json`, `crates/labelkit-python/pyproject.toml` and `acf.yml`, refresh the lockfiles and the versions in `docs/guide.md`, and merge to `main`.
+2. After CI passes, `release.yml` builds once, publishes to crates.io, npm and PyPI, then creates the tag and GitHub release. An already released version does nothing.
+3. Merge the pull request it opens for `flake.nix`. The flake installs the previous version until then, so pin Nix consumers to that merge, not the tag.
+4. If a run fails part way, use "Re-run failed jobs" on that run; never start a new one.
+
+The registries trust the file name `release.yml`. A new crate needs one manual `cargo publish` and its own trusted publisher before CI can release it.

@@ -1,4 +1,4 @@
-"""Build public CLI binaries, license notices and Nix pins on Apple Silicon. No uploads."""
+"""Build CLI binaries, Python packages, notices and Nix pins on Apple Silicon. No uploads."""
 import base64
 import hashlib
 import os
@@ -12,16 +12,16 @@ os.chdir(ROOT)
 VERSION = tomllib.loads(Path('Cargo.toml').read_text())['workspace']['package']['version']
 DIST = ROOT / 'target' / f'v{VERSION}'
 TARGETS = ['aarch64-apple-darwin', 'aarch64-unknown-linux-gnu', 'x86_64-unknown-linux-gnu']
+ENV = dict(os.environ, CARGO_PROFILE_RELEASE_STRIP='symbols',
+           RUSTFLAGS=f'--remap-path-prefix={Path.home()}=/build')
 
 
 def build():
     DIST.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, CARGO_PROFILE_RELEASE_STRIP='symbols',
-               RUSTFLAGS=f'--remap-path-prefix={Path.home()}=/build')
     for target in TARGETS:
         command = 'build' if target.endswith('darwin') else 'zigbuild'
         subprocess.run(['cargo', command, '--locked', '--release', '-q', '-p', 'labelkit-cli',
-                        '--target', target], env=env, check=True)
+                        '--target', target], env=ENV, check=True)
         content = (ROOT / 'target' / target / 'release/labelkit').read_bytes()
         if os.fsencode(Path.home()) + b'/' in content:
             raise ValueError(f'Local home path in {target}')
@@ -44,6 +44,15 @@ def notices():
     Path('crates/labelkit-python/NOTICES.txt').write_text(content)
 
 
+def python_packages():
+    manifest = ['-m', 'crates/labelkit-python/Cargo.toml', '-o', DIST / 'python']
+    for target in TARGETS:
+        linux = [] if target.endswith('darwin') else ['--zig', '--compatibility', 'manylinux2014']
+        subprocess.run(['maturin', 'build', '--release', '--locked', '--target', target,
+                        *linux, *manifest], env=ENV, check=True)
+    subprocess.run(['maturin', 'sdist', *manifest], check=True)
+
+
 def checksums():
     path = ROOT / 'flake.nix'
     flake = re.sub(r'version = "[\d.]+";', f'version = "{VERSION}";', path.read_text(), count=1)
@@ -64,4 +73,5 @@ def checksums():
 if __name__ == '__main__':
     build()
     notices()
+    python_packages()
     checksums()
