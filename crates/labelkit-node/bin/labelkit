@@ -1,0 +1,27 @@
+#!/bin/sh
+# Runs the labelkit CLI built for this machine. A shell script, so Bun alone is enough:
+# no Node.js, and signals and the exit code go straight to the CLI.
+set -eu
+
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=${self%/*}/$link ;;
+  esac
+done
+
+platform="$(uname -s) $(uname -m)"
+libc=
+case $platform in
+  'Darwin arm64') target=aarch64-apple-darwin ;;
+  'Linux aarch64' | 'Linux arm64') target=aarch64-unknown-linux-gnu libc=/lib/ld-linux-aarch64.so.1 ;;
+  'Linux x86_64') target=x86_64-unknown-linux-gnu libc=/lib64/ld-linux-x86-64.so.2 ;;
+  *) target= ;;
+esac
+if [ -z "$target" ] || { [ -n "$libc" ] && [ ! -e "$libc" ]; }; then
+  echo "labelkit: unsupported $platform; requires macOS arm64 or Linux arm64/x64 with glibc" >&2
+  exit 1
+fi
+exec "${self%/*}/labelkit-$target" "$@"

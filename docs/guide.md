@@ -4,7 +4,22 @@
 
 ## Install
 
-Linux builds require glibc 2.30 or newer. Download the binary for your machine and `SHA256SUMS` from [GitHub Releases · v0.3.0](https://github.com/barisgit/labelkit/releases/tag/v0.3.0). Verify the checksum before installing.
+On Apple Silicon macOS or 64-bit Linux, install the `labelkit` command with [uv](https://docs.astral.sh/uv/) or [Bun](https://bun.com):
+
+```sh
+uv tool install labelkit-print  # or: bun add -g labelkit-print
+```
+
+`npm install -g labelkit-print` works too. To run it once without installing, use `uvx --from labelkit-print labelkit --help` or `bunx labelkit-print --help`.
+
+**With Cargo**, run `cargo install --locked labelkit-cli@0.4.0`.
+
+**From source**, run `cargo install --locked --path crates/labelkit-cli` at the repository root. To try the checkout without installing, use `cargo run --locked -p labelkit-cli -- --help`.
+
+<details>
+<summary>Binary downloads</summary>
+
+Linux builds require glibc 2.17 or newer. Download the binary for your machine and `SHA256SUMS` from [GitHub Releases · v0.4.0](https://github.com/barisgit/labelkit/releases/tag/v0.4.0). Verify the checksum before installing.
 
 | Platform | Binary |
 | --- | --- |
@@ -23,14 +38,12 @@ export PATH="$HOME/.local/bin:$PATH"
 labelkit --version
 ```
 
-**With Cargo**, run `cargo install --locked labelkit-cli@0.3.0`.
-
-**From source**, run `cargo install --locked --path crates/labelkit-cli` at the repository root. To try the checkout without installing, use `cargo run --locked -p labelkit-cli -- --help`.
+</details>
 
 <details>
 <summary>Nix flakes and Home Manager</summary>
 
-The flake packages a pinned release binary, not the current checkout. Check its version before using v0.3.0 features. It supports `aarch64-darwin`, `aarch64-linux` and `x86_64-linux`.
+The flake packages a pinned release binary, not the current checkout. Check its version before using v0.4.0 features. It supports `aarch64-darwin`, `aarch64-linux` and `x86_64-linux`.
 
 ```sh
 nix run github:barisgit/labelkit -- --version
@@ -152,10 +165,10 @@ Both connect lazily and accept prepared labels without rerendering. These exampl
 ### Python
 
 ```sh
-uv add labelkit-print==0.3.0
+uv add labelkit-print==0.4.0
 ```
 
-Without uv, run `python -m pip install labelkit-print==0.3.0`.
+Without uv, run `python -m pip install labelkit-print==0.4.0`.
 
 ```python
 import labelkit_print as lk
@@ -169,10 +182,10 @@ assert result.label.png() == label.png() and result.receipt is None
 ### Node.js
 
 ```sh
-bun add labelkit-print@0.3.0
+bun add labelkit-print@0.4.0
 ```
 
-Without Bun, run `npm install labelkit-print@0.3.0`.
+Without Bun, run `npm install labelkit-print@0.4.0`.
 
 ```js
 const { ManagedPrinter, text } = require('labelkit-print');
@@ -186,7 +199,7 @@ console.log(result.label.info());
 ### Rust
 
 ```sh
-cargo add labelkit-ops@0.3.0
+cargo add labelkit-ops@0.4.0
 ```
 
 ```rust

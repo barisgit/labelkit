@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tomllib
 
@@ -18,9 +19,10 @@ ENV = dict(os.environ, CARGO_PROFILE_RELEASE_STRIP='symbols',
 
 def build():
     for target in TARGETS:
-        command = 'build' if target.endswith('darwin') else 'zigbuild'
+        # The wheels carry this binary and promise glibc 2.17 (manylinux2014).
+        command, abi = ('build', '') if target.endswith('darwin') else ('zigbuild', '.2.17')
         subprocess.run(['cargo', command, '--locked', '--release', '-q', '-p', 'labelkit-cli',
-                        '--target', target], env=ENV, check=True)
+                        '--target', target + abi], env=ENV, check=True)
         content = (ROOT / 'target' / target / 'release/labelkit').read_bytes()
         if os.fsencode(Path.home()) + b'/' in content:
             raise ValueError(f'Local home path in {target}')
@@ -47,11 +49,21 @@ def notices():
 
 def python_packages():
     manifest = ['-m', 'crates/labelkit-python/Cargo.toml', '-o', DIST / 'python']
+    # maturin installs everything in this folder's scripts/ as commands.
+    data = Path('crates/labelkit-python/labelkit_print._labelkit.data')
+    (data / 'scripts').mkdir(parents=True, exist_ok=True)
     for target in TARGETS:
+        shutil.copy2(DIST / f'labelkit-{target}', data / 'scripts/labelkit')
         linux = [] if target.endswith('darwin') else ['--zig', '--compatibility', 'manylinux2014']
         subprocess.run(['maturin', 'build', '--release', '--locked', '--target', target,
                         *linux, *manifest], env=ENV, check=True)
+    shutil.rmtree(data)
     subprocess.run(['maturin', 'sdist', *manifest], check=True)
+    [wheel] = (DIST / 'python').glob(f'*-{VERSION}-*macosx*.whl')
+    shown = subprocess.check_output(['uv', 'run', '--isolated', '--no-project', '--with', wheel,
+                                     'labelkit', '--version'], text=True)
+    if shown != f'labelkit {VERSION}\n':
+        raise ValueError(f'The wheel runs {shown!r}')
 
 
 def checksums():
