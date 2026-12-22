@@ -3,7 +3,7 @@
 The GitHub release is published last, so it marks a finished version. A version that is
 on a registry without one belongs to an unfinished run: only that run's own "Re-run failed
 jobs" may complete it, because a new run cannot prove which commit the registry holds.
-Needs GITHUB_REPOSITORY, RELEASE_SHA and GH_TOKEN; writes to GITHUB_OUTPUT when set.
+Needs GITHUB_REPOSITORY, GITHUB_SHA and GH_TOKEN; writes to GITHUB_OUTPUT when set.
 """
 import json
 import os
@@ -73,7 +73,7 @@ def needs_release(number):
                  "Use 'Re-run failed jobs' on the Release run that published it.")
     if f'refs/tags/{tag}' in github(f'git/matching-refs/tags/{tag}', '.[].ref'):
         [commit] = github(f'commits/refs/tags/{tag}', '.sha')
-        if commit != os.environ['RELEASE_SHA']:
+        if commit != os.environ['GITHUB_SHA']:
             sys.exit(f'::error::Tag {tag} is at {commit}, another commit; bump the version.')
     return True
 
