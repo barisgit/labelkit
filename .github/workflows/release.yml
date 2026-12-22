@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes the version in Cargo.toml after CI passes on a push to main:
+# Runs CI on every push to main, then publishes the version in Cargo.toml:
 # plan -> build once and smoke-test -> tag -> crates.io, npm and PyPI -> GitHub
 # release -> pull request with the new Nix checksums. Nothing happens when the
 # version is already released. If a run fails part way, use "Re-run failed jobs"
@@ -9,12 +9,8 @@ name: Release
 # Every registry trusts this file by name (release.yml); keep the publishing jobs here.
 
 on:
-  # workflow_run always runs this file from main with repository permissions.
-  # It is safe because the plan job only proceeds for pushes to main of this
-  # repository, which already passed CI.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [CI]
-    types: [completed]
+  # crates.io refuses trusted publishing from workflow_run, so CI runs inside this workflow.
+  push:
     branches: [main]
 
 permissions: {}
@@ -22,21 +18,21 @@ permissions: {}
 concurrency:
   group: release
   cancel-in-progress: false
+  # Every push to main waits its turn; by default a newer one would drop it before CI.
+  queue: max
 
 defaults:
   run:
     shell: bash
 
-env:
-  # The commit CI verified; every job builds and tags exactly this commit.
-  RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
-
 jobs:
+  ci:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
   plan:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -46,7 +42,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - id: plan
         env:
@@ -63,7 +58,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -152,9 +146,9 @@ jobs:
           owner=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
             --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
           if [[ -z $owner ]]; then
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$RELEASE_SHA"
-          elif [[ $owner != "$RELEASE_SHA" ]]; then
-            echo "::error::$TAG belongs to $owner, not $RELEASE_SHA; bump the version."
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA"
+          elif [[ $owner != "$GITHUB_SHA" ]]; then
+            echo "::error::$TAG belongs to $owner, not $GITHUB_SHA; bump the version."
             exit 1
           fi
 
@@ -169,7 +163,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
@@ -257,8 +250,6 @@ jobs:
       BRANCH: nix/v${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.RELEASE_SHA }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: flake

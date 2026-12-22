@@ -4,19 +4,19 @@
 
   outputs = { nixpkgs, ... }:
     let
-      version = "0.3.0";
+      version = "0.4.0";
       assets = {
         aarch64-darwin = {
           target = "aarch64-apple-darwin";
-          hash = "sha256-XCJQLUM6Y9hHrZLRjvx3SQY3t4hYt6mwgbZ2jDrS0MY=";
+          hash = "sha256-oOSwzXlbp+3ZZwLKhH1WLe9ri0mXmNJzVhWBLSJwDXM=";
         };
         aarch64-linux = {
           target = "aarch64-unknown-linux-gnu";
-          hash = "sha256-LFzpGla06vJ16q0sR2Va/4KP+IQszObZ/xEmYMIyjSM=";
+          hash = "sha256-xhffsoSVeThO/FPz2WputuLD7hU7/633wMUFR7n/Chw=";
         };
         x86_64-linux = {
           target = "x86_64-unknown-linux-gnu";
-          hash = "sha256-ADOrPhpnBwtfQUAtPQhTddnQ/8Lkc0un2it5oNB85t8=";
+          hash = "sha256-v9wzNBYUDIMBO6otpKrrdN9UhAMYtRBXfWXBOv618qc=";
         };
       };
     in {
@@ -32,7 +32,7 @@
             };
             notices = pkgs.fetchurl {
               url = "https://github.com/barisgit/labelkit/releases/download/v${version}/NOTICES.txt";
-              hash = "sha256-13Vdaytu9xNj91sDYF/4324OWHnZvvCoumfje+VPazQ=";
+              hash = "sha256-txjdnVL0/cKlkF3whdGSnOjaeqIp+GvNUtQ4h/v0HXI=";
             };
             dontUnpack = true;
             nativeBuildInputs = pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.autoPatchelfHook;
