@@ -152,8 +152,10 @@ Both connect lazily and accept prepared labels without rerendering. These exampl
 ### Python
 
 ```sh
-python -m pip install labelkit-print==0.3.0
+uv add labelkit-print==0.3.0
 ```
+
+Without uv, run `python -m pip install labelkit-print==0.3.0`.
 
 ```python
 import labelkit_print as lk
@@ -167,8 +169,10 @@ assert result.label.png() == label.png() and result.receipt is None
 ### Node.js
 
 ```sh
-npm install labelkit-print@0.3.0
+bun add labelkit-print@0.3.0
 ```
+
+Without Bun, run `npm install labelkit-print@0.3.0`.
 
 ```js
 const { ManagedPrinter, text } = require('labelkit-print');

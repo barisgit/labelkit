@@ -3,8 +3,10 @@
 Render a Brother P-touch label, inspect the exact PNG, then print that same raster over USB. No printer is needed to render or validate a label.
 
 ```sh
-npm install labelkit-print
+bun add labelkit-print
 ```
+
+Without Bun, run `npm install labelkit-print`.
 
 ```js
 const { text, ManagedPrinter } = require('labelkit-print');

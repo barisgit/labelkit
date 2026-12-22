@@ -3,8 +3,10 @@
 Render a label at your Brother P-touch printer’s exact resolution, inspect the PNG, then print the same pixels. The Python package runs the Rust engine directly; no CLI or printer is needed for previews.
 
 ```sh
-python -m pip install labelkit-print
+uv add labelkit-print
 ```
+
+Without uv, run `python -m pip install labelkit-print`.
 
 ```python
 import labelkit_print as lk
