@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "labelkit-print"
-version = "0.3.0"
+version = "0.4.0"
 description = "Render exact label previews and print to Brother P-touch printers with job receipts."
 readme = "README.md"
 license = "MIT OR Apache-2.0"

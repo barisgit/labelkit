@@ -2,7 +2,7 @@
 
 **Print the pixels you preview.** Make Brother P-touch labels from text, QR codes or SVG. Save a preview or print directly from the CLI, Python, Node.js or Rust.
 
-[Download the CLI](https://github.com/barisgit/labelkit/releases/latest) · [Install with Nix or Cargo](docs/guide.md#install) · [Python](docs/guide.md#python) · [Node.js](docs/guide.md#nodejs) · [Rust](docs/guide.md#rust)
+[Install the CLI](docs/guide.md#install) · [Python](docs/guide.md#python) · [Node.js](docs/guide.md#nodejs) · [Rust](docs/guide.md#rust)
 
 ## Printers
 
@@ -16,6 +16,8 @@
 `tested` means someone confirmed a physical print. Run `labelkit models` to see tape widths and printable areas.
 
 ## Try it without a printer
+
+Install the command with `uv tool install labelkit-print` or `bun add -g labelkit-print`.
 
 Recreate **LOT 42** on 24 mm tape. Pick your model first: even on the same tape, the two printers can have different printable areas.
 

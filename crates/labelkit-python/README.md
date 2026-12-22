@@ -6,7 +6,7 @@ Render a label at your Brother P-touch printer’s exact resolution, inspect the
 uv add labelkit-print
 ```
 
-Without uv, run `python -m pip install labelkit-print`.
+Without uv, run `python -m pip install labelkit-print`. For the `labelkit` command, run `uv tool install labelkit-print`.
 
 ```python
 import labelkit_print as lk

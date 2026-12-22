@@ -7,6 +7,7 @@ node_modules/
 /crates/labelkit-node/index.js
 /crates/labelkit-node/index.d.ts
 /crates/labelkit-python/.venv/
+/crates/labelkit-python/*.data/
 __pycache__/
 *.so
 reference.local.json

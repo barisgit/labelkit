@@ -6,7 +6,7 @@ Render a Brother P-touch label, inspect the exact PNG, then print that same rast
 bun add labelkit-print
 ```
 
-Without Bun, run `npm install labelkit-print`.
+Without Bun, run `npm install labelkit-print`. For the `labelkit` command, run `bun add -g labelkit-print` or `npm install -g labelkit-print`.
 
 ```js
 const { text, ManagedPrinter } = require('labelkit-print');
@@ -23,7 +23,7 @@ For a physical print, load 24 mm tape and change the constructor to `new Managed
 
 Use `models()` to inspect supported printers and tape IDs. For custom artwork, `canvas('12', 50)` gives the geometry for 50 mm of content on 12 mm tape. Pass artwork to `renderSvg` or a trusted template to `renderTemplate`.
 
-Node.js 20+ on Apple Silicon macOS or Linux x64/arm64 with glibc 2.28+. All three native addons and TypeScript declarations ship in one package. No postinstall download or Rust toolchain required.
+Node.js 20+ on Apple Silicon macOS or Linux x64/arm64 with glibc 2.28+. The native addons, the `labelkit` command and TypeScript declarations ship in one package. No postinstall download or Rust toolchain required.
 
 [Printer compatibility, templates and receipts](https://github.com/barisgit/labelkit#readme) · [Source](https://github.com/barisgit/labelkit/tree/main/crates/labelkit-node)
 

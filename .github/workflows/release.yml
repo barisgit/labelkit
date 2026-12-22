@@ -121,12 +121,15 @@ jobs:
         run: |
           npm install --prefix consumer --ignore-scripts --no-audit --no-fund "./labelkit-print-$VERSION.tgz"
           cd consumer
+          test "$(node_modules/.bin/labelkit --version)" = "labelkit $VERSION"
           node -e "require('labelkit-print').text('SN 0001', '24').png()"
       - name: Python packages
         run: |
           uvx twine@7.0.0 check --strict python/*
           uv run --isolated --no-project --with python/*_x86_64.whl \
             python -c "import labelkit_print as lk; lk.text('SN 0001', '24').png()"
+          uv tool install python/*_x86_64.whl
+          test "$("$(uv tool dir --bin)/labelkit" --version)" = "labelkit $VERSION"
 
   # The tag reserves the version for this commit before anything irreversible, so
   # re-running an old run can never mix its files with those of a newer commit.
