@@ -17,7 +17,6 @@ ENV = dict(os.environ, CARGO_PROFILE_RELEASE_STRIP='symbols',
 
 
 def build():
-    DIST.mkdir(parents=True, exist_ok=True)
     for target in TARGETS:
         command = 'build' if target.endswith('darwin') else 'zigbuild'
         subprocess.run(['cargo', command, '--locked', '--release', '-q', '-p', 'labelkit-cli',
@@ -31,6 +30,8 @@ def build():
 
 
 def notices():
+    # cargo-about reads the licenses of every platform's crates, not only the built ones.
+    subprocess.run(['cargo', 'fetch', '--locked'], check=True)
     report = ROOT / 'target' / 'third-party.txt'
     subprocess.run(['cargo-about', 'generate', '--locked', '--offline', '-c', 'scripts/about.toml',
                     '-o', report, 'scripts/about.hbs'], check=True)
@@ -71,7 +72,8 @@ def checksums():
 
 
 if __name__ == '__main__':
-    build()
+    DIST.mkdir(parents=True, exist_ok=True)
     notices()
+    build()
     python_packages()
     checksums()
