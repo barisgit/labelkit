@@ -29,6 +29,9 @@ def version():
     }
     if len(set(found.values())) != 1:
         sys.exit(f'::error::Versions differ: {found}')
+    # The registries spell and tag pre-releases differently, so one would publish only partly.
+    if not re.fullmatch(r'\d+\.\d+\.\d+', found['Cargo.toml']):
+        sys.exit(f"::error::Only X.Y.Z versions are released, not {found['Cargo.toml']}")
     return found['Cargo.toml']
 
 
