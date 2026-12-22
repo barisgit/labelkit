@@ -23,6 +23,8 @@ export PATH="$HOME/.local/bin:$PATH"
 labelkit --version
 ```
 
+**With Cargo**, run `cargo install --locked labelkit-cli@0.3.0`.
+
 **From source**, run `cargo install --locked --path crates/labelkit-cli` at the repository root. To try the checkout without installing, use `cargo run --locked -p labelkit-cli -- --help`.
 
 <details>
@@ -150,8 +152,10 @@ Both connect lazily and accept prepared labels without rerendering. These exampl
 ### Python
 
 ```sh
-python -m pip install labelkit-print==0.3.0
+uv add labelkit-print==0.3.0
 ```
+
+Without uv, run `python -m pip install labelkit-print==0.3.0`.
 
 ```python
 import labelkit_print as lk
@@ -165,8 +169,10 @@ assert result.label.png() == label.png() and result.receipt is None
 ### Node.js
 
 ```sh
-npm install https://github.com/barisgit/labelkit/releases/download/v0.3.0/labelkit-print-0.3.0.tgz
+bun add labelkit-print@0.3.0
 ```
+
+Without Bun, run `npm install labelkit-print@0.3.0`.
 
 ```js
 const { ManagedPrinter, text } = require('labelkit-print');
@@ -180,7 +186,7 @@ console.log(result.label.info());
 ### Rust
 
 ```sh
-cargo add labelkit-ops --git https://github.com/barisgit/labelkit --tag v0.3.0
+cargo add labelkit-ops@0.3.0
 ```
 
 ```rust
