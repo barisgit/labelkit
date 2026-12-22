@@ -8,6 +8,7 @@ Rust workspace for exact label printing. `SPEC.md` is the contract; read it befo
 - `just test`, `just lint`, `just node`, `just python` for the parts.
 - `just golden PATH` regenerates protocol goldens from the original Python helper’s scripts directory. Normal tests use the checked-in fixtures.
 - `just hw` runs status-only hardware checks (`LABELKIT_HW=1`); nothing in the suite prints.
+- Publishing a GitHub release with its assets attached runs `.github/workflows/publish.yml`, which publishes to npm and crates.io. PyPI is still manual.
 
 ## Layout
 
