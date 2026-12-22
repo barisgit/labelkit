@@ -20,3 +20,12 @@ Rust workspace for exact label printing. `SPEC.md` is the contract; read it befo
 - Automated hardware tests are opt-in and status-only; the test suite never prints.
 - GPL references (`ptouch-print`, `ptouch-rs`) are read for facts only; never copy code. `cargo deny` rejects GPL dependencies.
 - Lints are never weakened; a suppression needs `#[expect(..., reason = "...")]`.
+
+## Releases
+
+1. Bump the version in `Cargo.toml` (package and workspace dependencies), `crates/labelkit-node/package.json`, `crates/labelkit-python/pyproject.toml` and `acf.yml`, refresh the lockfiles and the versions in `docs/guide.md`, and merge to `main`.
+2. After CI passes, `release.yml` builds once, tags the commit, publishes to crates.io, npm and PyPI, then creates the GitHub release. An already released version does nothing.
+3. Merge the pull request it opens for `flake.nix`. The flake installs the previous version until then, so pin Nix consumers to that merge, not the tag.
+4. If a run fails part way, use "Re-run failed jobs" on that run. The tag reserves the version for that commit, so if the fix needs a new commit, bump the version.
+
+The registries trust the file name `release.yml`. A new crate needs its own trusted publisher before CI can release it, which needs one manual `cargo publish` first. Do that under the last released version, never the next one: CI refuses a version that is already partly published.
